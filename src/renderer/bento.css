@@ -1,0 +1,7258 @@
+/* ==========================================================================
+   NESS Bento Glassmorphism Dashboard & iPhone Dynamic Island
+   Synchronized Flowing Gradient + Clean Glassmorphism + Native Settings Hub
+   ========================================================================== */
+
+@property --c1 { syntax: '<color>'; inherits: true; initial-value: #6D28D9; }
+@property --c2 { syntax: '<color>'; inherits: true; initial-value: #D946EF; }
+@property --c3 { syntax: '<color>'; inherits: true; initial-value: #F43F5E; }
+@property --c4 { syntax: '<color>'; inherits: true; initial-value: #F59E0B; }
+
+@property --g1 { syntax: '<color>'; inherits: true; initial-value: #C4B5FD; }
+@property --g2 { syntax: '<color>'; inherits: true; initial-value: #F472B6; }
+@property --g3 { syntax: '<color>'; inherits: true; initial-value: #FB923C; }
+@property --g4 { syntax: '<color>'; inherits: true; initial-value: #FDE047; }
+@property --ness-rim-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+:root {
+  --bento-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --bento-font-clock: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  --bento-font-body: 'DM Sans', 'Plus Jakarta Sans', -apple-system, sans-serif;
+
+  /* Radiant Glowing Neon Sunset Palette (matching contoh foto 3) */
+  --c1: #6D28D9;
+  --c2: #D946EF;
+  --c3: #F43F5E;
+  --c4: #F59E0B;
+  --g1: #C4B5FD;
+  --g2: #F472B6;
+  --g3: #FB923C;
+  --g4: #FDE047;
+
+  --ness-flow-duration: 11s;
+  --ness-flow-gradient: linear-gradient(95deg, var(--g1) 0%, var(--g2) 36%, var(--g3) 70%, var(--g4) 100%);
+  --ness-solar-yellow: #F6F21E;
+  --ness-solar-grad: linear-gradient(150deg, #FFF966 0%, #F6F21E 48%, #E6DC0B 100%);
+  --ness-neon-intensity: 1.48;
+  --ness-vignette-opacity: 0.08;
+
+  --bento-rail-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 14, 30, 0.24) 48%, rgba(10, 10, 22, 0.36) 100%);
+  --bento-bottom-bg: linear-gradient(156deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(10, 14, 28, 0.24) 72%, rgba(255, 255, 255, 0.11) 100%);
+
+  /* Balanced Thick Optical Crystal Glass Tokens (harmonized with Dynamic Island — crisp, refractive, legible) */
+  --ness-glass-bg: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(255, 255, 255, 0.06) 36%,
+    rgba(12, 14, 28, 0.20) 70%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  --ness-glass-bg-deep: linear-gradient(
+    154deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(16, 16, 32, 0.24) 40%,
+    rgba(10, 12, 24, 0.32) 76%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  --ness-glass-hover: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.25) 0%,
+    rgba(255, 255, 255, 0.10) 36%,
+    rgba(14, 16, 32, 0.22) 72%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  --bento-glass-border: rgba(255, 255, 255, 0.30);
+  --bento-glass-shadow:
+    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.72),
+    inset 0 8px 18px rgba(255, 255, 255, 0.08),
+    inset 1.5px 0 3px rgba(125, 211, 252, 0.20),
+    inset 0 -1.5px 3px rgba(251, 146, 60, 0.16),
+    inset -1.5px 0 3px rgba(232, 121, 249, 0.18),
+    inset 0 0 18px rgba(255, 255, 255, 0.06),
+    0 18px 44px rgba(0, 0, 0, 0.30);
+
+  --bento-radius: 26px;
+  --bento-radius-inner: 18px;
+  --bento-text: #FFFFFF;
+  --bento-text-soft: rgba(255, 255, 255, 0.86);
+  --bento-text-muted: rgba(255, 255, 255, 0.66);
+  --bento-logo-color: #FFFFFF;
+  --bento-logo-glow: rgba(236, 72, 153, 0.62);
+  --bento-bottom-h: 94px;
+  --bento-rail-w: 66px;
+
+  /* DESIGN.md Semantic Tokens (synchronized with active Liquid Glass palette) */
+  --bg-base: #0A0614;
+  --mesh-1: var(--c1);
+  --mesh-2: var(--c2);
+  --mesh-3: var(--c3);
+  --mesh-4: var(--c4);
+  --glass-fill: rgba(255, 255, 255, 0.14);
+  --glass-fill-strong: rgba(255, 255, 255, 0.24);
+  --glass-border: var(--bento-glass-border);
+  --glass-blur: 11px;
+  --radius-card: var(--bento-radius);
+  --radius-cover: 10px;
+  --text-1: #ffffff;
+  --text-2: var(--bento-text-soft);
+  --text-3: var(--bento-text-muted);
+  --accent: var(--g2);
+  --accent-grad: var(--ness-flow-gradient);
+  --gap: 12px;
+  --font-display: var(--bento-font-clock);
+  --font-body: var(--bento-font-body);
+
+  transition:
+    --c1 1200ms ease-in-out,
+    --c2 1200ms ease-in-out,
+    --c3 1200ms ease-in-out,
+    --c4 1200ms ease-in-out,
+    --g1 1200ms ease-in-out,
+    --g2 1200ms ease-in-out,
+    --g3 1200ms ease-in-out,
+    --g4 1200ms ease-in-out;
+}
+
+/* Alternate Mood Presets */
+body.bento-mood-liquidgold {
+  --c1: #B8B8C4;
+  --c2: #3B3B45;
+  --c3: #18181E;
+  --c4: #050507;
+  --g1: #FFF96B;
+  --g2: #F6F21E;
+  --g3: #FDF3A7;
+  --g4: #FFFFFF;
+}
+
+body.bento-mood-sunset {
+  --c1: #6D28D9;
+  --c2: #D946EF;
+  --c3: #F43F5E;
+  --c4: #F59E0B;
+  --g1: #C4B5FD;
+  --g2: #F472B6;
+  --g3: #FB923C;
+  --g4: #FDE047;
+}
+
+body.bento-mood-rose {
+  --c1: #7E22CE;
+  --c2: #EC4899;
+  --c3: #FB7185;
+  --c4: #F97316;
+  --g1: #A855F7;
+  --g2: #F472B6;
+  --g3: #FB7185;
+  --g4: #FDBA74;
+}
+
+body.bento-mood-amber {
+  --c1: #9333EA;
+  --c2: #F43F5E;
+  --c3: #F97316;
+  --c4: #F59E0B;
+  --g1: #C084FC;
+  --g2: #FB7185;
+  --g3: #FB923C;
+  --g4: #FBBF24;
+}
+
+body.bento-mood-aurora {
+  --c1: #4F46E5;
+  --c2: #8B5CF6;
+  --c3: #D946EF;
+  --c4: #EC4899;
+  --g1: #818CF8;
+  --g2: #A78BFA;
+  --g3: #E879F9;
+  --g4: #F472B6;
+}
+
+/* Liquid Glass Density Presets */
+body.bento-glass-light {
+  --glass-blur: 7px;
+  --ness-glass-bg: linear-gradient(148deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 38%, rgba(255, 255, 255, 0.03) 70%, rgba(255, 255, 255, 0.14) 100%);
+  --ness-glass-bg-deep: linear-gradient(152deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 44%, rgba(14, 9, 24, 0.16) 100%);
+}
+body.bento-glass-balanced {
+  --glass-blur: 11px;
+  --ness-glass-bg: linear-gradient(148deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 30%, rgba(16, 10, 28, 0.22) 66%, rgba(255, 255, 255, 0.16) 100%);
+  --ness-glass-bg-deep: linear-gradient(152deg, rgba(255, 255, 255, 0.19) 0%, rgba(20, 12, 34, 0.34) 36%, rgba(12, 8, 22, 0.44) 74%, rgba(255, 255, 255, 0.14) 100%);
+}
+body.bento-glass-deep {
+  --glass-blur: 20px;
+  --ness-glass-bg: linear-gradient(152deg, rgba(255, 255, 255, 0.16) 0%, rgba(18, 12, 30, 0.44) 48%, rgba(10, 7, 18, 0.62) 100%);
+  --ness-glass-bg-deep: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(14, 10, 24, 0.56) 50%, rgba(8, 6, 14, 0.72) 100%);
+}
+
+/* Synchronized Continuous Flowing Gradient Animation */
+@keyframes nessFlowGradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Hide legacy chrome while keeping #native-audio and portaled views alive */
+body.bento-mode {
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #070709 !important;
+  color: var(--bento-text) !important;
+  font-family: var(--bento-font-body) !important;
+  -webkit-font-smoothing: antialiased;
+  /* DESIGN.md Semantic Tokens (synchronized with active Liquid Glass palette) */
+  --bg-base: #050507;
+  --mesh-1: var(--c1);
+  --mesh-2: var(--c2);
+  --mesh-3: var(--c3);
+  --mesh-4: var(--c4);
+  --glass-fill: rgba(255, 255, 255, 0.14);
+  --glass-fill-strong: rgba(255, 255, 255, 0.24);
+  --glass-border: var(--bento-glass-border);
+  --glass-blur: 11px;
+  --radius-card: var(--bento-radius);
+  --radius-cover: 10px;
+  --text-1: #ffffff;
+  --text-2: var(--bento-text-soft);
+  --text-3: var(--bento-text-muted);
+  --accent: var(--g2);
+  --accent-grad: var(--ness-flow-gradient);
+  --gap: 12px;
+  --font-display: var(--bento-font-clock);
+  --font-body: var(--bento-font-body);
+
+  transition:
+    --c1 1200ms ease-in-out,
+    --c2 1200ms ease-in-out,
+    --c3 1200ms ease-in-out,
+    --c4 1200ms ease-in-out,
+    --g1 1200ms ease-in-out,
+    --g2 1200ms ease-in-out,
+    --g3 1200ms ease-in-out,
+    --g4 1200ms ease-in-out;
+}
+
+body.bento-mode > *:not(#bento-root):not(#ness-liquid):not(#ness-liquid-grain):not(#ness-liquid-filters):not(#custom-bg):not(#cover-bg):not(#dynamic-island):not(#ness-island-restore-chip):not(#bento-devices-popover):not(.ness-picker-backdrop):not(#ness-inline-toast):not(.modal-backdrop):not(.riff-ctx-menu):not(#toast-container):not(#lossless-warn-badge):not(script):not(style):not(audio) {
+  display: none !important;
+}
+
+/* Unblocked Real Background Layers (#cover-bg and #custom-bg float cleanly between #ness-liquid and #bento-root) */
+body.bento-mode #cover-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+body.bento-mode:not(.cover-bg-on) #cover-bg {
+  display: none !important;
+}
+body.bento-mode #custom-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+body.bento-mode #custom-bg img,
+body.bento-mode #custom-bg video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+body.bento-mode:not(.has-custom-bg) #custom-bg {
+  display: none !important;
+}
+
+/* Hide legacy Riff-only settings items that target removed Riff chrome so 100% of visible Settings are real */
+body.bento-mode #setting-home-layout,
+body.bento-mode #setting-sidebar-home-customizer,
+body.bento-mode #setting-bar-viz-opacity,
+body.bento-mode #setting-bar-viz-sens,
+body.bento-mode #setting-bar-viz-smooth,
+body.bento-mode #setting-viz-style-row,
+body.bento-mode #setting-home-next-to-search {
+  display: none !important;
+}
+
+/* Crisp Frosted Daylight Liquid Glass Mode (when user selects Light in Settings -> Tema & Warna) */
+body.bento-mode.theme-light,
+body.bento-mode.bento-light-mode {
+  background: #E8EEF7 !important;
+  color: #0F172A !important;
+  --bento-text: #0F172A;
+  --bento-text-soft: rgba(15, 23, 42, 0.78);
+  --bento-text-muted: rgba(15, 23, 42, 0.58);
+  --text-1: #0F172A;
+  --text-2: rgba(15, 23, 42, 0.78);
+  --text-3: rgba(15, 23, 42, 0.58);
+  --bento-logo-color: #1E1B4B;
+  --bento-rail-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(241, 245, 252, 0.84) 100%);
+  --bento-bottom-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 252, 0.92) 100%);
+  --ness-glass-bg: linear-gradient(148deg, rgba(255, 255, 255, 0.78) 0%, rgba(248, 250, 255, 0.64) 54%, rgba(255, 255, 255, 0.76) 100%);
+  --ness-glass-bg-deep: linear-gradient(152deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 252, 0.76) 100%);
+  --ness-glass-hover: linear-gradient(148deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 252, 0.80) 100%);
+  --bento-glass-border: rgba(15, 23, 42, 0.14);
+  --bento-glass-shadow:
+    inset 0 1.5px 3px rgba(255, 255, 255, 0.94),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.06),
+    0 14px 36px rgba(15, 23, 42, 0.10);
+}
+body.bento-mode.theme-light .bento-greeting-title,
+body.bento-mode.theme-light .bento-greeting-hello,
+body.bento-mode.theme-light .bento-section-title,
+body.bento-mode.theme-light .bento-hero-title,
+body.bento-mode.theme-light .bento-bottom-title,
+body.bento-mode.theme-light .bento-stat-title,
+body.bento-mode.theme-light .bento-stats-empty-title,
+body.bento-mode.theme-light .bento-card-title,
+body.bento-mode.theme-light .bento-track-title,
+body.bento-mode.theme-light .bento-search-input {
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-brand-btn,
+body.bento-mode.theme-light .bento-celestial-logo {
+  color: #1E1B4B !important;
+  filter: drop-shadow(0 2px 6px rgba(30, 27, 75, 0.18));
+}
+body.bento-mode.theme-light .bento-right-tabs {
+  background: rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+body.bento-mode.theme-light .bento-right-tab {
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+body.bento-mode.theme-light .bento-right-tab.active {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+}
+body.bento-mode.theme-light .bento-personalize-btn,
+body.bento-mode.theme-light .bento-section-head button,
+body.bento-mode.theme-light .bento-empty-import-btn {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.20) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light #dynamic-island .di-compact-lyric,
+body.bento-mode.theme-light #dynamic-island .di-mini-eq i {
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light #dynamic-island .di-mini-eq i {
+  background: #4F46E5 !important;
+}
+body.bento-mode.theme-light .bento-greeting-sub,
+body.bento-mode.theme-light .bento-hero-artist,
+body.bento-mode.theme-light .bento-bottom-artist,
+body.bento-mode.theme-light .bento-time-row,
+body.bento-mode.theme-light .bento-time-row span,
+body.bento-mode.theme-light .bento-bottom-time,
+body.bento-mode.theme-light .bento-clock-date,
+body.bento-mode.theme-light .bento-stat-kicker,
+body.bento-mode.theme-light .bento-stat-sub,
+body.bento-mode.theme-light .bento-track-artist,
+body.bento-mode.theme-light .bento-empty-box {
+  color: rgba(15, 23, 42, 0.72) !important;
+}
+body.bento-mode.theme-light .bento-hero-play {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+}
+body.bento-mode.theme-light .bento-hero-ctrl,
+body.bento-mode.theme-light .bento-transport-btn,
+body.bento-mode.theme-light .bento-transport-sub {
+  color: rgba(15, 23, 42, 0.80) !important;
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+body.bento-mode.theme-light .bento-hero-ctrl:hover,
+body.bento-mode.theme-light .bento-transport-btn:hover {
+  background: rgba(15, 23, 42, 0.12);
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-progress-track,
+body.bento-mode.theme-light .bento-bottom-progress-track {
+  background: rgba(15, 23, 42, 0.14) !important;
+}
+body.bento-mode.theme-light .bento-card-tabs {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+body.bento-mode.theme-light .bento-card-tab {
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+body.bento-mode.theme-light .bento-card-tab.active {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+}
+body.bento-mode.theme-light .bento-stat-cta {
+  color: var(--c1, #4F46E5) !important;
+}
+body.bento-mode.theme-light .bento-lane-pill {
+  background: rgba(15, 23, 42, 0.10) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-lane-empty {
+  background: rgba(15, 23, 42, 0.05) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: rgba(15, 23, 42, 0.68) !important;
+}
+body.bento-mode.theme-light .bento-pill-btn,
+body.bento-mode.theme-light .bento-btn-ghost,
+body.bento-mode.theme-light .bento-action-btn,
+body.bento-mode.theme-light .bento-import-btn {
+  background: rgba(255, 255, 255, 0.85) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-pill-btn:hover,
+body.bento-mode.theme-light .bento-import-btn:hover {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.30) !important;
+}
+body.bento-mode.theme-light .bento-empty-box {
+  background: rgba(255, 255, 255, 0.62) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+body.bento-mode.theme-light #dynamic-island {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 252, 0.82) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #0F172A !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+body.bento-mode.theme-light #dynamic-island .di-text,
+body.bento-mode.theme-light #dynamic-island .di-title,
+body.bento-mode.theme-light #dynamic-island .di-btn,
+body.bento-mode.theme-light #dynamic-island .di-lyric {
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light #dynamic-island .di-artist,
+body.bento-mode.theme-light #dynamic-island .di-time {
+  color: rgba(15, 23, 42, 0.66) !important;
+}
+body.bento-mode.theme-light .bento-bottom-bar,
+body.bento-mode.bento-light-mode .bento-bottom-bar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(244, 247, 254, 0.94) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+body.bento-mode.theme-light .bento-rail-btn,
+body.bento-mode.bento-light-mode .bento-rail-btn,
+body.bento-mode.theme-light .bento-icon-btn,
+body.bento-mode.bento-light-mode .bento-icon-btn {
+  color: rgba(15, 23, 42, 0.78);
+}
+body.bento-mode.theme-light .bento-rail-btn.active,
+body.bento-mode.bento-light-mode .bento-rail-btn.active,
+body.bento-mode.theme-light .bento-icon-btn:hover,
+body.bento-mode.bento-light-mode .bento-icon-btn:hover {
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-settings-modal,
+body.bento-mode.bento-light-mode .bento-settings-modal {
+  background: rgba(248, 250, 255, 0.95) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-lyric-line,
+body.bento-mode.bento-light-mode .bento-lyric-line {
+  color: rgba(15, 23, 42, 0.42);
+}
+body.bento-mode.theme-light .bento-lyric-line.is-active,
+body.bento-mode.bento-light-mode .bento-lyric-line.is-active {
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-bottom-play,
+body.bento-mode.bento-light-mode .bento-bottom-play {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+}
+body.bento-mode.theme-light .bento-hero-stream-badge {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-volume-slider {
+  accent-color: #0F172A;
+}
+
+/* T3: WebGL Domain-Warping Liquid Background + 4% Film Grain */
+#ness-liquid {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+}
+
+#ness-liquid-grain {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.04;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='1'/%3E%3C/svg%3E");
+}
+
+body.ness-webgl-active #bento-mesh-bg,
+body.ness-webgl-active .bento-mesh-bg {
+  background: transparent;
+}
+
+body.ness-webgl-active .bento-mesh-blobs {
+  display: none;
+}
+
+body.ness-webgl-active .bento-mesh-vignette {
+  opacity: var(--ness-vignette-opacity, 0.08);
+}
+
+/* Keep native Riff modals, context menus, and toasts stacked above Bento drawer and Dynamic Island */
+body.bento-mode > .riff-ctx-menu {
+  z-index: 100005 !important;
+  background: rgba(16, 13, 26, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+}
+
+body.bento-mode > .modal-backdrop {
+  z-index: 100010 !important;
+}
+
+body.bento-mode > #toast-container,
+body.bento-mode > #lossless-warn-badge {
+  z-index: 100020 !important;
+}
+
+/* ==========================================================================
+   App Frame — Strict Wrapper Transparency Audit (z-index 0 bg / z-index 10 content)
+   ========================================================================== */
+#bento-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  background: transparent;
+  color: var(--bento-text);
+  overflow: hidden;
+  z-index: 100;
+}
+
+.bento-rail {
+  width: var(--bento-rail-w);
+  flex: 0 0 var(--bento-rail-w);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 0 18px;
+  gap: 8px;
+  background: var(--bento-rail-bg);
+  backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
+  -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
+  border-right: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset -1.5px 0 3px rgba(255, 255, 255, 0.22),
+    inset 1px 0 2px rgba(255, 255, 255, 0.14);
+  box-sizing: border-box;
+  z-index: 30;
+  user-select: none;
+}
+
+/* Custom Animated Celestial Star Logo (NESS) */
+.bento-rail-logo {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--bento-logo-color);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background 220ms ease, color 1.6s ease, box-shadow 260ms ease;
+}
+
+.bento-rail-logo:hover {
+  transform: scale(1.08);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 24px var(--bento-logo-glow);
+}
+
+.bento-celestial-logo {
+  width: 34px;
+  height: 34px;
+  overflow: visible;
+  filter: drop-shadow(0 0 8px var(--bento-logo-glow));
+  transition: filter 1.6s ease;
+}
+
+.bento-celestial-logo .logo-star-main {
+  transform-origin: 33px 31px;
+  animation: celestialMainPulse 4.6s ease-in-out infinite;
+}
+
+.bento-celestial-logo .logo-star-sub {
+  transform-origin: 18px 42px;
+  animation: celestialSubTwinkle 3.4s ease-in-out infinite 0.7s;
+}
+
+.bento-celestial-logo .logo-orbit {
+  transform-origin: 32px 33px;
+  animation: celestialOrbitFloat 6.2s ease-in-out infinite;
+}
+
+@keyframes celestialMainPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.07); opacity: 0.92; }
+}
+
+@keyframes celestialSubTwinkle {
+  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.82; }
+  50% { transform: scale(1.14) rotate(8deg); opacity: 1; }
+}
+
+@keyframes celestialOrbitFloat {
+  0%, 100% { transform: rotate(0deg) scale(1); opacity: 0.94; }
+  50% { transform: rotate(4.5deg) scale(1.03); opacity: 1; }
+}
+
+body.bento-logo-rainbow .bento-rail-logo {
+  animation: celestialHueCycle 11s linear infinite;
+}
+
+@keyframes celestialHueCycle {
+  0% { color: var(--g1); filter: hue-rotate(0deg); }
+  33% { color: var(--g2); }
+  66% { color: var(--g3); }
+  100% { color: var(--g1); filter: hue-rotate(360deg); }
+}
+
+.bento-rail-nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  width: 100%;
+}
+
+/* Thick Crystal Refractive Liquid Glass Morphing Droplet Pill (follows active sidebar tab!) */
+.bento-rail-liquid-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transform-origin: center center;
+  transform: translate3d(-50%, var(--pill-y, 0px), 0) scaleX(1) scaleY(1);
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.14) 44%,
+    rgba(255, 255, 255, 0.08) 70%,
+    rgba(255, 255, 255, 0.26) 100%
+  );
+  backdrop-filter: blur(10px) saturate(230%) brightness(1.18);
+  -webkit-backdrop-filter: blur(10px) saturate(230%) brightness(1.18);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.78),
+    inset 2px 0 4px rgba(255, 255, 255, 0.34),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.38),
+    inset -2px 0 4px rgba(155, 230, 255, 0.32),
+    0 10px 26px rgba(0, 0, 0, 0.34),
+    0 0 18px rgba(255, 255, 255, 0.18);
+  transition:
+    transform 440ms cubic-bezier(0.24, 1.38, 0.42, 1),
+    opacity 200ms ease,
+    box-shadow 260ms ease;
+  will-change: transform;
+}
+
+.bento-rail-liquid-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(165, 232, 255, 0.68) 24%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(244, 114, 182, 0.58) 72%,
+    rgba(253, 224, 71, 0.62) 88%,
+    rgba(255, 255, 255, 0.92) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.bento-rail-liquid-pill.no-anim {
+  transition: none !important;
+}
+
+.bento-rail-liquid-pill.is-morphing {
+  animation: railLiquidDroplet 360ms cubic-bezier(0.24, 1.34, 0.42, 1);
+  box-shadow:
+    inset 0 2.5px 5px rgba(255, 255, 255, 0.88),
+    inset 0 -2.5px 5px rgba(255, 255, 255, 0.46),
+    0 14px 32px rgba(236, 72, 153, 0.32),
+    0 0 26px rgba(255, 255, 255, 0.30);
+}
+
+@keyframes railLiquidDroplet {
+  0%   { border-radius: 16px; scale: 1 1; }
+  36%  { border-radius: 22px; scale: var(--pill-stretch-x, 0.82) var(--pill-stretch-y, 1.36); }
+  74%  { border-radius: 14px; scale: 1.08 0.92; }
+  100% { border-radius: 16px; scale: 1 1; }
+}
+
+.bento-rail-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  transition: color 200ms ease, background 180ms ease, transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1), filter 200ms ease;
+}
+
+.bento-rail-btn:hover:not(.active) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  transform: scale(1.06);
+}
+
+.bento-rail-btn:active {
+  transform: scale(0.92);
+}
+
+.bento-rail-btn.active {
+  color: #ffffff;
+  background: transparent;
+  box-shadow: none;
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.72));
+}
+
+body.bento-mood-liquidgold .bento-rail-btn.active {
+  color: #FFF96B;
+  filter: drop-shadow(0 0 10px rgba(246, 242, 30, 0.65));
+}
+
+.bento-rail-btn:focus-visible,
+.bento-icon-btn:focus-visible,
+.bento-play-btn:focus-visible,
+.bento-personalize-btn:focus-visible,
+.bento-mix-card:focus-visible,
+.bento-album-tile:focus-visible,
+.ness-quick-pick:focus-visible,
+.di-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Synchronized Flowing Gradient Stage (z-index 0 Mesh + Vignette, z-index 10 Content)
+   ========================================================================== */
+.bento-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  padding-bottom: calc(var(--bento-bottom-h) + 10px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-anchor: none !important;
+  background: transparent;
+  border-top-left-radius: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  z-index: 10;
+  isolation: isolate;
+}
+.ness-native-detail-view .tracks-list {
+  overflow-anchor: none !important;
+}
+
+.bento-stage::-webkit-scrollbar {
+  width: 6px;
+}
+.bento-stage::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+/* Animated Mesh Background Layer (Fixed at z-index 0 behind transparent stage & views) */
+#bento-mesh-bg,
+.bento-mesh-bg {
+  position: fixed;
+  top: 0;
+  left: var(--bento-rail-w);
+  right: 0;
+  bottom: 0;
+  border-top-left-radius: 22px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  background: #070709;
+  transform: translateZ(0);
+}
+
+.bento-mesh-blobs {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+}
+
+/* 3 Vibrant Ambient Glow Blobs (blur 80px, high saturation, 12-16s visibly flowing) */
+.mesh-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px) saturate(135%);
+  -webkit-filter: blur(80px) saturate(135%);
+  opacity: 0.78;
+  will-change: transform;
+  mix-blend-mode: screen;
+}
+
+.mesh-blob-1 {
+  width: 58vmax;
+  height: 50vmax;
+  top: -18%;
+  left: -10%;
+  background: radial-gradient(circle at 42% 45%, var(--c1) 0%, var(--c2) 52%, transparent 74%);
+  animation: nessBlobFlow1 12s ease-in-out infinite alternate;
+}
+
+.mesh-blob-2 {
+  width: 54vmax;
+  height: 48vmax;
+  top: -16%;
+  left: 26%;
+  background: radial-gradient(circle at 50% 44%, var(--c2) 0%, var(--c3) 54%, transparent 75%);
+  animation: nessBlobFlow2 14s ease-in-out infinite alternate;
+}
+
+.mesh-blob-3 {
+  width: 56vmax;
+  height: 50vmax;
+  top: -14%;
+  right: -12%;
+  background: radial-gradient(circle at 55% 42%, var(--c3) 0%, var(--c4) 55%, transparent 74%);
+  animation: nessBlobFlow3 16s ease-in-out infinite alternate;
+}
+
+@keyframes nessBlobFlow1 {
+  0%   { transform: translate3d(-4%, -2%, 0) scale(1); }
+  50%  { transform: translate3d(16%, 9%, 0) scale(1.12); }
+  100% { transform: translate3d(28%, -4%, 0) scale(0.96); }
+}
+
+@keyframes nessBlobFlow2 {
+  0%   { transform: translate3d(6%, -4%, 0) scale(1.06); }
+  50%  { transform: translate3d(-15%, 10%, 0) scale(0.94); }
+  100% { transform: translate3d(14%, 5%, 0) scale(1.14); }
+}
+
+@keyframes nessBlobFlow3 {
+  0%   { transform: translate3d(4%, -2%, 0) scale(1); }
+  50%  { transform: translate3d(-18%, 8%, 0) scale(1.13); }
+  100% { transform: translate3d(-6%, -6%, 0) scale(0.95); }
+}
+
+/* Bottom-only Dark Vignette Overlay — Top 55% stays 100% Pure Radiant Neon */
+.bento-mesh-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 6, 18, 0.00) 0%,
+    rgba(10, 6, 18, 0.02) 48%,
+    rgba(8, 5, 16, 0.52) 82%,
+    rgba(7, 5, 13, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+body.bento-mesh-paused .mesh-blob {
+  animation-play-state: paused !important;
+}
+
+.bento-view {
+  position: relative;
+  z-index: 10;
+  background: transparent;
+  padding: 16px 26px 32px;
+  max-width: 1520px;
+  margin: 0 auto;
+  display: none;
+  animation: bentoLiquidViewIn 340ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.bento-view.active {
+  display: block;
+}
+
+@keyframes bentoLiquidViewIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.986); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes bentoFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+   1. Header Sapaan + Synchronized Flowing Name
+   ========================================================================== */
+.bento-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.bento-greeting-wrap {
+  min-width: 0;
+}
+
+.bento-greeting-title {
+  margin: 0;
+  font-family: var(--bento-font-display);
+  font-size: clamp(1.65rem, 2.25vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+/* Synchronized Flowing Gradient on User Name ("NESS") */
+.bento-greeting-name {
+  background: var(--ness-flow-gradient);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nessFlowGradient var(--ness-flow-duration) linear infinite;
+  filter: drop-shadow(0 4px 16px rgba(13, 11, 18, 0.58));
+}
+
+.bento-greeting-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--bento-text-soft);
+  letter-spacing: 0.005em;
+}
+
+.bento-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+
+.bento-personalize-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--bento-glass-border);
+  background: var(--ness-glass-bg);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 20px rgba(0, 0, 0, 0.18);
+  color: rgba(255, 255, 255, 0.94);
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 180ms ease, transform 160ms ease, border-color 180ms ease;
+}
+
+.bento-personalize-btn:hover {
+  background: var(--ness-glass-hover);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   TRUE Thick Molded Refractive Liquid Glass Card Primitive
+   (Convex SVG Lens + 2px Prismatic Bevel Rim + 6mm Multi-Layer Depth)
+   ========================================================================== */
+.bento-card {
+  position: relative;
+  border-radius: var(--radius-card);
+  background: var(--ness-glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: var(--bento-glass-shadow);
+  overflow: hidden;
+  transition: border-color 180ms ease, background 280ms ease, transform 200ms cubic-bezier(0.22, 1.15, 0.36, 1), box-shadow 220ms ease;
+}
+
+/* Pure GPU-native Liquid Glass blur on flagship top-grid cards (avoids 3-pass SVG displacement GPU RAM spikes) */
+#view-home .bento-top-grid > .bento-card {
+  backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08);
+}
+
+/* 2px Molded Prismatic Optical Bevel Rim (White Specular + Iridescent Cyan/Pink/Gold Caustic Dispersion) */
+.bento-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    134deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(165, 232, 255, 0.50) 18%,
+    rgba(255, 255, 255, 0.16) 44%,
+    rgba(244, 114, 182, 0.44) 70%,
+    rgba(253, 224, 71, 0.48) 86%,
+    rgba(255, 255, 255, 0.82) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 4;
+}
+
+#view-home.active .bento-top-grid > *,
+#view-home.active .bento-mid-grid > * {
+  animation: bentoCardStagger 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+#view-home.active .bento-top-grid > *:nth-child(1) { animation-delay: 0ms; }
+#view-home.active .bento-top-grid > *:nth-child(2) { animation-delay: 40ms; }
+#view-home.active .bento-top-grid > *:nth-child(3) { animation-delay: 80ms; }
+#view-home.active .bento-mid-grid > *:nth-child(1) { animation-delay: 120ms; }
+#view-home.active .bento-mid-grid > *:nth-child(2) { animation-delay: 160ms; }
+
+@keyframes bentoCardStagger {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Livelier Dashboard FX Layers (Beat Glow, Conic Neon Rim, Specular Sweep — pure transform/opacity) */
+.ness-fx-glow {
+  position: absolute !important;
+  inset: -4px;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse 88% 78% at 50% 50%,
+    color-mix(in srgb, var(--g2, #F472B6) 36%, transparent) 0%,
+    color-mix(in srgb, var(--g3, #FB923C) 24%, transparent) 48%,
+    transparent 76%
+  );
+  opacity: calc(0.10 + 0.55 * var(--ness-beat, 0));
+  transform: scale(calc(0.98 + 0.03 * var(--ness-beat, 0)));
+  transform-origin: center center;
+  pointer-events: none;
+  z-index: 0 !important;
+  will-change: opacity, transform;
+}
+
+.ness-fx-rim {
+  position: absolute !important;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--ness-rim-angle, 0deg),
+    var(--g1) 0%,
+    var(--g2) 25%,
+    var(--g3) 50%,
+    var(--g4) 75%,
+    var(--g1) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 320ms ease;
+  pointer-events: none;
+  z-index: 5 !important;
+}
+
+body.ness-playing .bento-hero-card > .ness-fx-rim,
+body.ness-playing .bento-clock-card > .ness-fx-rim {
+  opacity: 0.78;
+  animation: nessRimSpin 8s linear infinite;
+}
+
+@keyframes nessRimSpin {
+  to { --ness-rim-angle: 360deg; }
+}
+
+.ness-fx-sweep {
+  position: absolute !important;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.06) 58%,
+    transparent 76%
+  );
+  transform: translate3d(-120%, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3 !important;
+}
+
+#view-home .bento-top-grid > .bento-card:hover .ness-fx-sweep,
+#view-home .bento-mid-grid > .bento-card:hover .ness-fx-sweep,
+.bento-center-stack > .bento-card:hover .ness-fx-sweep {
+  animation: nessSweepPass 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes nessSweepPass {
+  0% { transform: translate3d(-110%, 0, 0); opacity: 0.9; }
+  100% { transform: translate3d(110%, 0, 0); opacity: 0; }
+}
+
+.bento-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(142deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.10) 24%, transparent 50%),
+    radial-gradient(ellipse 90% 36% at 50% 106%, rgba(255, 255, 255, 0.24) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bento-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.bento-card:hover {
+  transform: translateY(-3px) scale(1.01);
+  border-color: rgba(255, 255, 255, 0.48);
+  box-shadow:
+    inset 0 2.5px 5px rgba(255, 255, 255, 0.78),
+    inset 2px 0 5px rgba(255, 255, 255, 0.34),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.36),
+    inset -2px 0 5px rgba(170, 228, 255, 0.32),
+    0 26px 58px rgba(0, 0, 0, 0.38);
+}
+
+/* ==========================================================================
+   2. Baris Atas — 3 Kolom Bento (Hero Player | Clock + Visualizer | Live Lyrics)
+   ========================================================================== */
+.bento-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1.18fr) minmax(0, 0.96fr);
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+/* --- Left: Hero Player Card --- */
+.bento-hero-card {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px 18px;
+  align-items: center;
+  min-height: 260px;
+}
+
+.bento-hero-art-wrap {
+  position: relative;
+  width: 222px;
+  height: 222px;
+  border-radius: var(--bento-radius-inner);
+  overflow: hidden;
+  background: rgba(18, 12, 28, 0.45);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38);
+  flex-shrink: 0;
+}
+
+.bento-hero-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 300ms ease, transform 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-hero-art.is-swapping {
+  opacity: 0.25;
+  transform: scale(0.96);
+}
+
+.bento-hero-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  gap: 12px;
+  padding-right: 6px;
+}
+
+.bento-hero-headings {
+  min-width: 0;
+}
+
+.bento-hero-title {
+  margin: 0;
+  font-family: var(--bento-font-display);
+  font-size: clamp(1.18rem, 1.45vw, 1.42rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: #ffffff;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: opacity 220ms ease;
+}
+
+.bento-hero-artist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.bento-hero-artist {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bento-text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.bento-hero-stream-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.80);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.bento-hero-stream-badge svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+
+.bento-hero-artist:hover {
+  color: #ffffff;
+}
+
+/* Interactive Progress Scrubber — Synchronized Flowing Fill */
+.bento-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.bento-progress-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.bento-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--ness-flow-gradient);
+  background-size: 300% 300%;
+  animation: nessFlowGradient var(--ness-flow-duration) linear infinite;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform 90ms linear;
+}
+
+.bento-progress-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-progress-track:hover .bento-progress-thumb,
+.bento-progress-track.is-dragging .bento-progress-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.bento-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Hero Transport Controls */
+.bento-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.bento-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.86);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-icon-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.bento-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.bento-icon-btn.is-active {
+  color: var(--g3);
+  filter: drop-shadow(0 0 8px var(--g2));
+}
+
+.bento-play-btn {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background: #ffffff;
+  color: #120E1C;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease;
+}
+
+.bento-play-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.bento-play-btn:active {
+  transform: scale(0.95);
+}
+
+/* Instant Buffering Feedback Ring on Play Buttons */
+.bento-play-btn.is-buffering::after,
+.di-btn-play.is-buffering::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: var(--g2);
+  border-right-color: var(--g4);
+  animation: bentoSpin 0.72s linear infinite;
+  pointer-events: none;
+}
+
+/* --- Center: Digital Clock + Audio Visualizer Stack --- */
+.bento-center-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 260px;
+}
+
+.bento-clock-card {
+  flex: 1 1 48%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px 12px;
+  text-align: center;
+  background: var(--ness-glass-bg);
+}
+
+/* Crisp High-Contrast Digital Clock (Iconic Violet -> Magenta -> Coral -> Gold Neon Sweep matching contoh foto 3) */
+.bento-clock-digits {
+  font-family: var(--bento-font-clock);
+  font-size: clamp(3.6rem, 5.1vw, 5.2rem);
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(96deg, var(--g1) 0%, var(--g2) 34%, var(--g3) 68%, var(--g4) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nessFlowGradient 6s ease-in-out infinite;
+  filter: drop-shadow(0 4px 18px rgba(12, 6, 24, 0.42));
+}
+
+body.bento-mood-liquidgold .bento-clock-digits {
+  background: linear-gradient(180deg, #FFFFFF 0%, #E8E8EE 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: none;
+  filter: drop-shadow(0 4px 20px rgba(0, 0, 0, 0.55));
+}
+
+.bento-clock-date {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  letter-spacing: 0.01em;
+}
+
+.bento-viz-card {
+  flex: 1 1 52%;
+  padding: 10px 14px 10px;
+  display: flex;
+  align-items: flex-end;
+  min-height: 118px;
+  background: var(--ness-glass-bg);
+}
+
+#bento-viz-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* --- Right: Dual-Pane Weekly Stats (Iconic Electric Solar Yellow Focal Card) & Live Synced Lyrics --- */
+.bento-lyrics-card {
+  display: flex;
+  flex-direction: column;
+  padding: 15px 18px 14px;
+  height: 260px;
+  background: var(--ness-glass-bg-deep);
+  transition: background 280ms ease, border-color 240ms ease, box-shadow 260ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode {
+  background: linear-gradient(148deg, #FFF966 0%, #F6F21E 44%, #E8DF0B 100%);
+  border-color: rgba(255, 255, 255, 0.74);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 24px 56px rgba(0, 0, 0, 0.58),
+    0 0 42px rgba(246, 242, 30, 0.16);
+  color: #09090B;
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode:hover {
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    0 28px 64px rgba(0, 0, 0, 0.64),
+    0 0 48px rgba(246, 242, 30, 0.24);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-right-tabs {
+  background: rgba(9, 9, 11, 0.12);
+  border-color: rgba(9, 9, 11, 0.18);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-right-tab {
+  color: rgba(9, 9, 11, 0.72);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-right-tab.active {
+  background: #09090B;
+  color: #F6F21E;
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-kicker,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-unit,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-artist-sub,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-empty-sub {
+  color: rgba(9, 9, 11, 0.74);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-big,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-artist,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-empty-title,
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-link {
+  color: #09090B;
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-top-track {
+  background: rgba(9, 9, 11, 0.88);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-top-track:hover {
+  background: #09090B;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-top-sub {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.bento-right-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.bento-right-tab {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.bento-right-tab.active {
+  background: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+body.bento-mood-liquidgold .bento-right-tab.active {
+  background: linear-gradient(145deg, var(--g1) 0%, var(--g2) 55%, var(--g4) 100%);
+  color: #09090B;
+}
+
+.bento-right-pane {
+  flex: 1;
+  min-height: 0;
+  display: none;
+  flex-direction: column;
+}
+
+.bento-right-pane.active {
+  display: flex;
+}
+
+/* Weekly Stats Card Typography (DESIGN.md) */
+.bento-stats-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.bento-stats-hero-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.bento-stats-big {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  background: var(--ness-flow-gradient);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nessFlowGradient var(--ness-flow-duration) linear infinite;
+  filter: drop-shadow(0 2px 12px rgba(15, 8, 28, 0.45));
+}
+
+body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-big {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #09090B;
+  animation: none;
+  filter: none;
+}
+
+.bento-stats-unit {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.bento-stats-artist {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-stats-artist-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.bento-stats-top-track {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: var(--text-1);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.bento-stats-top-track:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 214, 10, 0.35);
+}
+
+.bento-stats-top-track img {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.bento-stats-top-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.bento-stats-top-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-stats-top-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-stats-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.bento-stats-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.bento-stats-link:hover {
+  text-decoration: underline;
+}
+
+.bento-stats-empty {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bento-stats-empty-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.bento-stats-empty-sub {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.bento-lyrics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.bento-lyrics-head-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.bento-lyrics-offset {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  flex-shrink: 0;
+}
+
+.bento-lyrics-offset-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-family: var(--bento-font-body);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.bento-lyrics-offset-btn:hover {
+  background: rgba(255, 214, 10, 0.22);
+  color: #FFD60A;
+}
+
+.bento-lyrics-offset-val {
+  min-width: 28px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+}
+
+.bento-lyrics-label {
+  font-family: var(--bento-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.bento-lyrics-status {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 54px;
+  flex-shrink: 1;
+}
+
+.bento-lyrics-scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 28px 18px 54px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 15%, #000 82%, transparent 100%);
+}
+
+.bento-lyrics-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.bento-lyric-line {
+  box-sizing: border-box;
+  width: calc(100% - 10px);
+  background: transparent;
+  border: none;
+  padding: 3px 4px 3px 0;
+  margin: 0;
+  text-align: left;
+  overflow-wrap: break-word;
+  font-family: var(--bento-font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.44;
+  color: rgba(255, 255, 255, 0.34);
+  opacity: 0.54;
+  filter: blur(0.85px);
+  cursor: pointer;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scale(0.985);
+  will-change: transform, opacity;
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms ease,
+    filter 360ms ease,
+    text-shadow 360ms ease;
+}
+
+.bento-lyric-line.is-near {
+  color: rgba(255, 255, 255, 0.72);
+  opacity: 0.88;
+  filter: blur(0.2px);
+  transform: translate3d(2px, 0, 0) scale(1);
+}
+
+.bento-lyric-line.is-mid {
+  color: rgba(255, 255, 255, 0.48);
+  opacity: 0.68;
+  filter: blur(0.55px);
+  transform: translate3d(0, 0, 0) scale(0.992);
+}
+
+.bento-lyric-line.is-far {
+  color: rgba(255, 255, 255, 0.30);
+  opacity: 0.44;
+  filter: blur(1.05px);
+  transform: translate3d(0, 0, 0) scale(0.98);
+}
+
+.bento-lyric-line.is-past {
+  color: rgba(255, 255, 255, 0.44);
+}
+
+.bento-lyric-line.is-past.is-near {
+  color: rgba(255, 255, 255, 0.58);
+  opacity: 0.76;
+}
+
+.bento-lyric-line:hover {
+  color: rgba(255, 255, 255, 0.92);
+  opacity: 1;
+  filter: none;
+}
+
+.bento-lyric-line.is-active {
+  color: #ffffff;
+  opacity: 1;
+  filter: none;
+  font-weight: 700;
+  transform: translate3d(3px, 0, 0) scale(1.035);
+  text-shadow: 0 0 20px var(--g2), 0 0 8px rgba(255, 255, 255, 0.44);
+}
+
+/* Instrumental Interlude / Intro / Outro Indicator (Apple Music-inspired, zero clutter) */
+.bento-lyrics-offset.is-auto {
+  border-color: rgba(255, 214, 10, 0.34);
+  background: rgba(255, 214, 10, 0.11);
+}
+
+.bento-lyrics-offset.is-auto .bento-lyrics-offset-val {
+  color: #FFE566;
+  padding: 0 3px;
+}
+
+.bento-lyric-interlude {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 10px 7px 0;
+  font-family: var(--bento-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.38;
+  filter: none;
+  transform: translate3d(0, 0, 0) scale(0.98);
+}
+
+.bento-lyric-interlude.is-active {
+  opacity: 1;
+  transform: translate3d(2px, 0, 0) scale(1.01);
+  text-shadow: none;
+}
+
+.bento-interlude-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.bento-interlude-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.bento-interlude-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.48);
+  transform: scale(0.82);
+  transition: background 240ms ease, transform 240ms ease;
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-dots i {
+  background: var(--g2, #FFD60A);
+  box-shadow: 0 0 8px var(--g2, rgba(255, 214, 10, 0.65));
+  animation: nessInterludePulse 1.35s ease-in-out infinite;
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-dots i:nth-child(2) {
+  animation-delay: 0.22s;
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-dots i:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+@keyframes nessInterludePulse {
+  0%, 100% { opacity: 0.42; transform: scale(0.8); }
+  45% { opacity: 1; transform: scale(1.25); }
+}
+
+.bento-interlude-label {
+  color: rgba(255, 255, 255, 0.64);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-label {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.bento-interlude-time {
+  margin-left: 2px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-time {
+  color: var(--g2, #FFE566);
+}
+
+.bento-interlude-bar {
+  display: block;
+  width: min(170px, 78%);
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.bento-lyric-interlude.is-active .bento-interlude-bar {
+  opacity: 1;
+}
+
+.bento-interlude-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--g2, #FFD60A), #ffffff);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+body.bento-mode.theme-light .bento-interlude-label,
+body.bento-mode.bento-light-mode .bento-interlude-label {
+  color: rgba(20, 22, 30, 0.68);
+}
+
+body.bento-mode.theme-light .bento-lyric-interlude.is-active .bento-interlude-label,
+body.bento-mode.bento-light-mode .bento-lyric-interlude.is-active .bento-interlude-label {
+  color: rgba(14, 16, 22, 0.96);
+}
+
+body.bento-mode.theme-light .bento-interlude-bar,
+body.bento-mode.bento-light-mode .bento-interlude-bar {
+  background: rgba(16, 18, 28, 0.14);
+}
+
+body.ness-scrolling .bento-lyric-line {
+  filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-lyric-line {
+    filter: none !important;
+    transition: color 150ms ease, opacity 150ms ease !important;
+  }
+  .bento-lyric-interlude.is-active .bento-interlude-dots i {
+    animation: none !important;
+  }
+}
+
+.bento-lyrics-empty {
+  margin: auto 0;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   3. Baris Tengah — 2 Kolom (70% Moving 3-Row Album Wall | 30% Artist Canvas)
+   ========================================================================== */
+.bento-mid-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  gap: 14px;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+
+.bento-wall-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 214px;
+  overflow: hidden;
+  background: var(--ness-glass-bg);
+}
+
+.bento-marquee-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.bento-marquee-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 60px;
+}
+
+.bento-marquee-row-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(14, 8, 28, 0.42);
+  border: 1.25px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.36), 0 6px 16px rgba(0, 0, 0, 0.28);
+  color: #FFFFFF;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  font-family: var(--bento-font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.bento-marquee-viewport {
+  position: relative;
+  width: 100%;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%);
+}
+
+.bento-marquee-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  will-change: transform;
+}
+
+.bento-marquee-track.dir-left {
+  animation: nessMarqueeLeft var(--marquee-dur, 40s) linear infinite;
+}
+
+.bento-marquee-track.dir-right {
+  animation: nessMarqueeRight var(--marquee-dur, 46s) linear infinite;
+}
+
+.bento-marquee-track.is-static {
+  animation: none !important;
+  transform: none !important;
+  padding-left: 4px;
+}
+
+.bento-marquee-row-empty {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  background: rgba(14, 12, 24, 0.24);
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Settings: Kualitas Musik & Studio Master Engine */
+.ness-audio-quality-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ness-quality-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.ness-quality-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.ness-quality-pill.active {
+  background: rgba(255, 214, 10, 0.13);
+  border-color: rgba(255, 214, 10, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px rgba(255, 214, 10, 0.12);
+}
+
+.ness-quality-pill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px;
+}
+
+.ness-quality-pill-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.ness-quality-pill-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.ness-quality-pill.active .ness-quality-pill-badge {
+  background: rgba(255, 214, 10, 0.24);
+  color: #FFE566;
+}
+
+.ness-quality-pill-desc {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.66);
+  line-height: 1.35;
+}
+
+.ness-stream-live-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 12, 20, 0.42);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.ness-stream-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.75);
+  margin-right: 6px;
+}
+
+.bento-marquee-row:hover .bento-marquee-track,
+body.bento-motion-paused .bento-marquee-track {
+  animation-play-state: paused !important;
+}
+
+@keyframes nessMarqueeLeft {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes nessMarqueeRight {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.bento-mosaic-empty {
+  margin: auto;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 28px 16px;
+}
+
+.bento-album-tile {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(14, 14, 18, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 14px rgba(0, 0, 0, 0.38);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.bento-album-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bento-album-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 8, 22, 0);
+  transition: background 180ms ease;
+}
+
+.bento-album-tile-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 180ms ease;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+}
+
+.bento-album-tile:hover {
+  transform: scale(1.06);
+  border-color: var(--g2, rgba(255, 255, 255, 0.85));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--g2, #F472B6) 62%, transparent), 0 8px 20px rgba(0, 0, 0, 0.42);
+  z-index: 5;
+}
+
+.bento-album-tile:hover::after {
+  background: rgba(12, 8, 22, 0.32);
+}
+
+.bento-album-tile:hover .bento-album-tile-play {
+  opacity: 1;
+}
+
+.bento-album-tile.is-playing {
+  border-color: var(--g3);
+  box-shadow: 0 0 0 2px var(--g2), 0 0 16px color-mix(in srgb, var(--g2) 64%, transparent);
+  animation: nessTilePulse 2.2s ease-in-out infinite;
+}
+
+@keyframes nessTilePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+body.ness-scrolling .ness-fx-rim,
+body.ness-scrolling .ness-fx-sweep,
+body.ness-scrolling .bento-album-tile.is-playing,
+body.ness-scrolling .bento-clock-digits {
+  animation-play-state: paused !important;
+}
+
+/* --- Right (30%): Artist Hero with Halftone Dot Effect (DESIGN.md) --- */
+.bento-artist-card {
+  position: relative;
+  min-height: 204px;
+  cursor: pointer;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.bento-artist-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  filter: grayscale(1) contrast(1.25);
+  transition: opacity 420ms ease, transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bentoArtistFloat 18s ease-in-out infinite alternate;
+}
+
+.bento-artist-halftone {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.60) 1px, transparent 1.25px);
+  background-size: 3px 3px;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes bentoArtistFloat {
+  0% { transform: scale(1.01) translate3d(0, 0, 0); }
+  100% { transform: scale(1.08) translate3d(-1.5%, -1%, 0); }
+}
+
+.bento-artist-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(16, 10, 26, 0.08) 0%, rgba(16, 10, 26, 0.24) 48%, rgba(9, 9, 12, 0.92) 100%);
+  pointer-events: none;
+}
+
+.bento-artist-info {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.bento-artist-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.bento-artist-name {
+  margin: 2px 0 0;
+  font-family: var(--bento-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   4. Baris Bawah — Daily Mix & Spotify-Style Quick Picks + Online Discovery
+   ========================================================================== */
+.bento-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.bento-section-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--bento-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+/* Spotify-Style 6-Tile Quick Picks Grid */
+.ness-quick-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.ness-quick-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 0;
+  height: 58px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ness-glass-bg-deep);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.ness-quick-pick:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-2px);
+}
+
+.ness-quick-pick img {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(18, 14, 28, 0.6);
+}
+
+.ness-quick-pick-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ness-quick-pick-title {
+  font-family: var(--bento-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ness-quick-pick-sub {
+  font-size: 11.5px;
+  color: var(--bento-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.ness-quick-pick-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ness-flow-gradient);
+  background-size: 300% 300%;
+  animation: nessFlowGradient var(--ness-flow-duration) linear infinite;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.86);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ness-quick-pick:hover .ness-quick-pick-play {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bento-mix-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bento-mix-card {
+  position: relative;
+  display: block;
+  text-align: left;
+  padding: 0;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(14, 14, 18, 0.82);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--bento-glass-shadow);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.bento-mix-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 214, 10, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 18px 40px rgba(0, 0, 0, 0.56);
+}
+
+.bento-mix-cover-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: rgba(18, 14, 28, 0.6);
+}
+
+.bento-mix-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-mix-card:hover .bento-mix-cover {
+  transform: scale(1.06);
+}
+
+.bento-mix-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 7, 10, 0.04) 24%, rgba(7, 7, 10, 0.58) 68%, rgba(7, 7, 10, 0.94) 100%);
+  pointer-events: none;
+}
+
+.bento-mix-overlay {
+  position: absolute;
+  left: 14px;
+  right: 54px;
+  bottom: 12px;
+  z-index: 2;
+  min-width: 0;
+}
+
+.bento-mix-play-fab {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #FEF08A 0%, #FFD60A 55%, #F59E0B 100%);
+  color: #09090B;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: translateY(6px);
+  box-shadow: 0 8px 20px rgba(255, 214, 10, 0.42);
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-mix-card:hover .bento-mix-play-fab {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.bento-mix-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-mix-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Floating Studio Bottom Player Dock (Optical Crystal Glass — Matched to Dynamic Island)
+   ========================================================================== */
+.bento-bottom-bar {
+  position: fixed;
+  left: calc(var(--bento-rail-w) + 14px);
+  right: 16px;
+  bottom: 12px;
+  height: 74px;
+  box-sizing: border-box;
+  z-index: 900;
+  border-radius: 26px;
+  background: linear-gradient(
+    156deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(18, 20, 36, 0.34) 36%,
+    rgba(10, 12, 24, 0.44) 72%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  backdrop-filter: blur(20px) saturate(195%) contrast(1.06) brightness(1.04);
+  -webkit-backdrop-filter: blur(20px) saturate(195%) contrast(1.06) brightness(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.72),
+    inset 1.5px 0 2px rgba(56, 189, 248, 0.18),
+    inset 0 -1.5px 2px rgba(251, 146, 60, 0.15),
+    inset -1.5px 0 2px rgba(232, 121, 249, 0.16),
+    inset 0 0 16px rgba(255, 255, 255, 0.06),
+    0 18px 42px rgba(0, 0, 0, 0.34),
+    0 2px 10px rgba(0, 0, 0, 0.20);
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(300px, 470px) minmax(220px, 1fr);
+  align-items: center;
+  padding: 0 18px;
+  gap: 16px;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+
+.bento-bottom-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: linear-gradient(
+    134deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(125, 211, 252, 0.44) 20%,
+    rgba(255, 255, 255, 0.14) 48%,
+    rgba(244, 114, 182, 0.38) 74%,
+    rgba(253, 224, 71, 0.40) 88%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.bento-bottom-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(164deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.03) 28%, transparent 54%),
+    radial-gradient(ellipse 85% 42% at 50% 110%, rgba(255, 255, 255, 0.16) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bento-bottom-bar > * {
+  position: relative;
+  z-index: 2;
+}
+
+.bento-bottom-title {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.52);
+}
+
+.bento-bottom-artist {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.46);
+}
+
+.bento-bottom-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bento-bottom-thumb-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.bento-bottom-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-bottom-left:hover .bento-bottom-thumb {
+  transform: scale(1.05);
+}
+
+.bento-bottom-track {
+  min-width: 0;
+  margin-right: 2px;
+}
+
+.bento-bottom-title {
+  font-family: var(--bento-font-display);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-bottom-artist {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.bento-bottom-like-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.bento-bottom-like-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.bento-bottom-like-btn.is-liked {
+  color: #fb7185;
+}
+
+.bento-bottom-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+}
+
+.bento-bottom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bento-transport-sub {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.bento-transport-sub:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.bento-transport-sub.is-active {
+  color: var(--g4, #FDE047);
+}
+
+.bento-transport-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.bento-transport-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.bento-bottom-play {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+.bento-bottom-play:hover {
+  transform: scale(1.06);
+}
+
+.bento-bottom-play:active {
+  transform: scale(0.94);
+}
+
+.bento-bottom-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.bento-bottom-time {
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.58);
+  min-width: 32px;
+  text-align: center;
+  user-select: none;
+}
+
+.bento-bottom-progress {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.bento-bottom-progress-rail {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transition: height 160ms ease, background 160ms ease;
+}
+
+.bento-bottom-progress:hover .bento-bottom-progress-rail,
+.bento-bottom-progress.is-dragging .bento-bottom-progress-rail {
+  height: 5.5px;
+  background: rgba(255, 255, 255, 0.20);
+}
+
+.bento-bottom-progress-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.85) 0%, var(--g2, #F472B6) 68%, var(--g4, #FDE047) 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform 110ms linear;
+}
+
+.bento-bottom-progress-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.22);
+  transform: translate(-50%, -50%) scale(0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-bottom-progress:hover .bento-bottom-progress-thumb,
+.bento-bottom-progress.is-dragging .bento-bottom-progress-thumb {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.bento-bottom-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.bento-bottom-right .bento-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.bento-bottom-right .bento-icon-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.bento-devices-trigger {
+  position: relative;
+}
+
+.bento-devices-trigger.is-active,
+.bento-devices-trigger.has-external-device {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.bento-device-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 1.5px rgba(13, 12, 20, 0.9);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.bento-devices-trigger.has-external-device .bento-device-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bento-volume-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bento-volume-group .bento-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+.bento-volume-slider {
+  --vol-pct: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 78px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.92) var(--vol-pct),
+    rgba(255, 255, 255, 0.18) var(--vol-pct),
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.bento-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.50);
+  transition: transform 140ms ease;
+}
+
+.bento-volume-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+/* ==========================================================================
+   Floating Connect / Pair TV & Audio Devices Popover
+   ========================================================================== */
+.bento-devices-popover {
+  position: fixed;
+  right: 20px;
+  bottom: 96px;
+  width: 336px;
+  max-width: calc(100vw - 32px);
+  z-index: 9500;
+  border-radius: 20px;
+  padding: 14px;
+  background: linear-gradient(165deg, rgba(26, 24, 38, 0.92) 0%, rgba(12, 11, 18, 0.96) 100%);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 24px 56px rgba(0, 0, 0, 0.58);
+  color: #ffffff;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px) scale(0.97);
+  transform-origin: bottom right;
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
+}
+
+.bento-devices-popover.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.bento-devices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bento-devices-head-info {
+  min-width: 0;
+}
+
+.bento-devices-title {
+  font-family: var(--bento-font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.bento-devices-sub {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.64);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.bento-devices-refresh-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.bento-devices-refresh-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.bento-devices-refresh-btn.is-spinning svg {
+  animation: nessSpin 480ms linear infinite;
+}
+
+@keyframes nessSpin {
+  to { transform: rotate(360deg); }
+}
+
+.bento-devices-section-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.48);
+  margin: 2px 4px 6px;
+}
+
+.bento-devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 184px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.bento-devices-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.bento-devices-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+.bento-devices-list::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.bento-device-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.bento-device-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.bento-device-row.is-selected {
+  background: rgba(52, 211, 153, 0.13);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #ffffff;
+}
+
+.bento-device-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.bento-device-row.is-selected .bento-device-icon {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+}
+
+.bento-device-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bento-device-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-device-tag {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.bento-device-check {
+  color: #34d399;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.bento-devices-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.10);
+  margin: 10px 2px;
+}
+
+.bento-devices-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bento-device-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 140ms ease;
+}
+
+.bento-device-action-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.bento-device-action-btn:active {
+  transform: scale(0.99);
+}
+
+.bento-device-action-subtle {
+  background: transparent;
+  border-color: transparent;
+}
+
+.bento-device-action-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bento-device-action-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bento-device-action-copy small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+/* ==========================================================================
+   Dynamic Island Ghost / Click-Through Restore Chip & Inline Toast
+   ========================================================================== */
+.ness-island-restore-chip {
+  position: fixed;
+  top: 12px;
+  right: 18px;
+  z-index: 99998;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 13, 22, 0.84);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 200ms ease, background 150ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.ness-island-restore-chip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.ness-island-restore-chip:hover {
+  background: rgba(30, 28, 44, 0.94);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.ness-island-restore-chip .restore-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+}
+
+.ness-island-restore-chip kbd {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.ness-inline-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 98px;
+  z-index: 99997;
+  max-width: 380px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: rgba(16, 15, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.50);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 180ms ease, transform 200ms ease;
+}
+
+.ness-inline-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   TRUE Optical Crystal Refractive Liquid Glass Dynamic Island
+   (Water-Clear Lens + Edge Spectral Prismatic Dispersion + Motion Refraction)
+   ========================================================================== */
+@property --di-prism-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 132deg;
+}
+
+#dynamic-island {
+  --di-prism-angle: 132deg;
+  --di-prism-x: 50%;
+  --di-prism-y: 50%;
+  --di-prism-boost: 0.30;
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0) translateZ(0);
+  isolation: isolate;
+  z-index: 99999;
+  width: var(--di-compact-w, 290px);
+  min-width: 210px;
+  max-width: min(460px, calc(100vw - 48px));
+  border-radius: 999px;
+  background: linear-gradient(
+    156deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.025) 38%,
+    rgba(8, 12, 24, 0.09) 72%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  backdrop-filter: blur(8px) saturate(195%) contrast(1.08) brightness(1.06);
+  -webkit-backdrop-filter: blur(8px) saturate(195%) contrast(1.08) brightness(1.06);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.70),
+    inset 1px 0 1.5px rgba(56, 189, 248, 0.16),
+    inset 0 -1px 1.5px rgba(251, 146, 60, 0.14),
+    inset -1px 0 1.5px rgba(232, 121, 249, 0.15),
+    inset 0 0 12px rgba(255, 255, 255, 0.04),
+    0 5px 14px rgba(0, 0, 0, 0.24),
+    0 1px 4px rgba(0, 0, 0, 0.14);
+  padding: 6px 14px 6px 7px;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+  transition:
+    width 380ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    border-radius 320ms cubic-bezier(0.22, 1.12, 0.36, 1),
+    padding 300ms cubic-bezier(0.22, 1.12, 0.36, 1),
+    opacity 240ms ease,
+    transform 320ms cubic-bezier(0.22, 1.12, 0.36, 1),
+    box-shadow 240ms ease,
+    --di-prism-angle 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+/* Hairline Optical Crystal Specular Rim + Subtle Grazing-Angle Prismatic Dispersion */
+#dynamic-island::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--di-prism-angle) at var(--di-prism-x) var(--di-prism-y),
+    rgba(255, 255, 255, 0.84) 0deg,
+    rgba(125, 211, 252, 0.56) 18deg,
+    rgba(167, 139, 250, 0.48) 34deg,
+    rgba(244, 114, 182, 0.52) 50deg,
+    rgba(251, 146, 60, 0.54) 64deg,
+    rgba(253, 224, 71, 0.54) 78deg,
+    rgba(255, 255, 255, 0.40) 98deg,
+    rgba(255, 255, 255, 0.16) 142deg,
+    rgba(255, 255, 255, 0.80) 180deg,
+    rgba(56, 189, 248, 0.54) 198deg,
+    rgba(129, 140, 248, 0.46) 214deg,
+    rgba(251, 113, 133, 0.50) 230deg,
+    rgba(251, 191, 36, 0.52) 246deg,
+    rgba(52, 211, 153, 0.44) 262deg,
+    rgba(255, 255, 255, 0.36) 286deg,
+    rgba(255, 255, 255, 0.16) 330deg,
+    rgba(255, 255, 255, 0.84) 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Ultra-Thin Micro-Bevel Chromatic Dispersion Whisper */
+#dynamic-island > .di-prism-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from calc(var(--di-prism-angle) + 8deg) at var(--di-prism-x) var(--di-prism-y),
+    rgba(255, 255, 255, 0.32) 0deg,
+    rgba(56, 189, 248, 0.46) 22deg,
+    rgba(168, 85, 247, 0.38) 42deg,
+    rgba(251, 113, 133, 0.42) 58deg,
+    rgba(251, 146, 60, 0.44) 74deg,
+    rgba(253, 224, 71, 0.42) 88deg,
+    transparent 110deg,
+    transparent 170deg,
+    rgba(255, 255, 255, 0.28) 182deg,
+    rgba(56, 189, 248, 0.44) 202deg,
+    rgba(139, 92, 246, 0.36) 222deg,
+    rgba(244, 114, 182, 0.40) 240deg,
+    rgba(251, 191, 36, 0.42) 258deg,
+    rgba(45, 212, 191, 0.36) 274deg,
+    transparent 296deg,
+    transparent 350deg,
+    rgba(255, 255, 255, 0.32) 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  filter: blur(0.9px) saturate(135%);
+  opacity: var(--di-prism-boost, 0.32);
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 220ms ease;
+}
+
+#dynamic-island.is-refracting {
+  --di-prism-boost: 0.56;
+}
+
+/* Curved Top Glass Specular Arc + Cursor Fresnel Glint */
+#dynamic-island::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle 125px at var(--di-prism-x) var(--di-prism-y), rgba(255, 255, 255, 0.20) 0%, transparent 72%),
+    linear-gradient(162deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.04) 24%, transparent 48%),
+    radial-gradient(ellipse 85% 38% at 50% 108%, rgba(255, 255, 255, 0.20) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+#dynamic-island > .di-compact,
+#dynamic-island > .di-expanded {
+  position: relative;
+  z-index: 5;
+}
+
+#dynamic-island.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-18px) scale(0.92);
+}
+
+#dynamic-island.is-passthrough {
+  pointer-events: none !important;
+  opacity: 0.80;
+  --di-prism-boost: 0.20;
+}
+
+.di-ghost-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.20);
+  color: #ffffff;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  pointer-events: auto !important;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.di-ghost-badge:hover {
+  background: rgba(255, 255, 255, 0.36);
+  border-color: rgba(255, 255, 255, 0.72);
+  transform: scale(1.1);
+}
+
+#dynamic-island.is-passthrough .di-ghost-badge {
+  display: inline-flex;
+  pointer-events: auto !important;
+}
+
+#dynamic-island:not(.is-passthrough):hover,
+#dynamic-island:not(.is-passthrough).is-expanded {
+  width: max(484px, var(--di-compact-w, 290px));
+  max-width: min(520px, calc(100vw - 32px));
+  border-radius: 28px;
+  padding: 14px 16px 14px;
+  --di-prism-boost: 0.44;
+  background: linear-gradient(
+    156deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 38%,
+    rgba(8, 12, 24, 0.14) 74%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.30);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.72),
+    inset 1px 0 2px rgba(56, 189, 248, 0.18),
+    inset 0 -1px 2px rgba(251, 146, 60, 0.15),
+    inset -1px 0 2px rgba(232, 121, 249, 0.16),
+    0 22px 52px rgba(0, 0, 0, 0.36);
+}
+
+.di-compact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  transition: opacity 180ms ease;
+}
+
+#dynamic-island:not(.is-passthrough):hover .di-compact,
+#dynamic-island:not(.is-passthrough).is-expanded .di-compact {
+  display: none;
+}
+
+.di-compact-art {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.36);
+}
+
+.di-compact-lyric {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--bento-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+  transition: opacity 220ms ease;
+}
+
+.di-mini-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  width: 20px;
+  height: 15px;
+  flex-shrink: 0;
+  padding-right: 2px;
+  isolation: isolate;
+  transform: translateZ(0);
+  contain: strict;
+}
+
+.di-mini-eq i {
+  display: block;
+  width: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--g4), var(--g2), var(--g1));
+  background-size: 300% 300%;
+  height: 15px;
+  transform-origin: bottom center;
+  transform: scaleY(0.32);
+  will-change: transform;
+}
+
+#dynamic-island.is-playing .di-mini-eq i:nth-child(1) { animation: diBar 0.72s ease-in-out infinite alternate; }
+#dynamic-island.is-playing .di-mini-eq i:nth-child(2) { animation: diBar 0.56s ease-in-out 0.12s infinite alternate; }
+#dynamic-island.is-playing .di-mini-eq i:nth-child(3) { animation: diBar 0.84s ease-in-out 0.24s infinite alternate; }
+#dynamic-island.is-playing .di-mini-eq i:nth-child(4) { animation: diBar 0.64s ease-in-out 0.08s infinite alternate; }
+
+body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
+  animation-play-state: paused !important;
+}
+
+@keyframes diBar {
+  0% { transform: scaleY(0.28); }
+  100% { transform: scaleY(1); }
+}
+
+.di-expanded {
+  display: none;
+  flex-direction: column;
+  gap: 11px;
+  animation: diReveal 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#dynamic-island:not(.is-passthrough):hover .di-expanded,
+#dynamic-island:not(.is-passthrough).is-expanded .di-expanded {
+  display: flex;
+}
+
+@keyframes diReveal {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.di-exp-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.di-exp-art {
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.di-exp-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.di-exp-title {
+  font-family: var(--bento-font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.di-exp-artist {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.di-exp-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.68);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.58);
+  margin-top: 3px;
+}
+
+.di-exp-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.di-lyrics-box {
+  background: rgba(8, 12, 24, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20);
+  border-radius: 14px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.di-lyric-prev,
+.di-lyric-next {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.64);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.di-lyric-curr {
+  font-family: var(--bento-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.di-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.64);
+}
+
+.di-scrubber-track {
+  flex: 1;
+  height: 5.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.di-scrubber-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ness-flow-gradient);
+  background-size: 300% 300%;
+  animation: nessFlowGradient var(--ness-flow-duration) linear infinite;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.di-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.di-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.42), 0 2px 8px rgba(0, 0, 0, 0.20);
+  color: rgba(255, 255, 255, 0.96);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background 150ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease;
+}
+
+.di-btn svg,
+.di-btn svg * {
+  pointer-events: none;
+}
+
+.di-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.58);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.di-btn:active {
+  transform: scale(0.91);
+}
+
+.di-btn.is-liked {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: rgba(251, 113, 133, 0.18);
+}
+
+.di-btn.is-active {
+  background: rgba(255, 255, 255, 0.32);
+  border-color: var(--g4);
+  color: var(--g4);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 0 14px rgba(253, 224, 71, 0.42);
+}
+
+.di-btn-play {
+  width: 38px;
+  height: 38px;
+  background: #ffffff;
+  color: #09080d;
+}
+
+.di-btn-play:hover {
+  background: #f3f0ff;
+  color: #09080d;
+  transform: scale(1.06);
+}
+
+/* ==========================================================================
+   Secondary Views (Search, Library, Queue, Audio EQ)
+   ========================================================================== */
+.bento-search-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: var(--ness-glass-bg);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid var(--bento-glass-border);
+  box-shadow: var(--bento-glass-shadow);
+  margin-bottom: 18px;
+}
+
+.bento-search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 15px;
+  outline: none;
+}
+
+.bento-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.bento-seg-group {
+  display: inline-flex;
+  background: rgba(13, 11, 18, 0.42);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.bento-seg-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.bento-seg-btn.active {
+  background: linear-gradient(145deg, var(--g1) 0%, var(--g2) 55%, var(--g4) 100%);
+  color: #09090B;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 14px rgba(255, 214, 10, 0.30);
+}
+
+.bento-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bento-track-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--ness-glass-bg-deep);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.bento-track-row:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.bento-track-row.is-active {
+  background: rgba(139, 92, 246, 0.24);
+  border-color: rgba(217, 70, 239, 0.5);
+}
+
+.bento-track-row-img {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.bento-track-row-meta {
+  min-width: 0;
+}
+
+.bento-track-row-title {
+  font-family: var(--bento-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-track-row-artist {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--bento-text-soft);
+  min-width: 0;
+}
+
+.bento-track-row-artist > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-track-row-dur {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--bento-text-soft);
+}
+
+.bento-track-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Audio EQ Grid */
+.bento-eq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.bento-eq-panel {
+  padding: 20px;
+}
+
+.bento-eq-sliders {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+  align-items: end;
+  height: 170px;
+}
+
+.bento-eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.bento-eq-band input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 6px;
+  height: 128px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+}
+
+.bento-eq-band input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #FFFFFF, #FDE047);
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42), 0 0 10px rgba(253, 224, 71, 0.52);
+  cursor: pointer;
+}
+
+.bento-eq-band span {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bento-preset-btn {
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.25px solid rgba(255, 255, 255, 0.26);
+  background: rgba(14, 8, 28, 0.34);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, transform 150ms ease;
+}
+
+.bento-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.56);
+  transform: translateY(-1px);
+}
+
+.bento-preset-btn.active {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.86));
+  border-color: #ffffff;
+  color: #140B24;
+  font-weight: 700;
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 1), 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+/* ==========================================================================
+   Live Online Discovery Sections (Spotify-Style Feed)
+   ========================================================================== */
+.bento-discovery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+  margin-bottom: 12px;
+}
+
+.bento-discovery-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bento-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ness-glass-bg-deep);
+  border: 1px solid var(--bento-glass-border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(18px);
+}
+
+.bento-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
+}
+
+.bento-discovery-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bento-region-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ness-glass-bg-deep);
+  border: 1px solid var(--bento-glass-border);
+  backdrop-filter: blur(18px);
+}
+
+.bento-region-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--bento-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.bento-region-btn:hover {
+  color: #ffffff;
+}
+
+.bento-region-btn.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.bento-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--bento-glass-border);
+  background: var(--ness-glass-bg-deep);
+  backdrop-filter: blur(18px);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.bento-refresh-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.bento-refresh-btn.is-loading svg {
+  animation: bentoSpin 0.8s linear infinite;
+}
+
+@keyframes bentoSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.bento-releases-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bento-release-item {
+  display: grid;
+  grid-template-columns: 22px 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--ness-glass-bg-deep);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid var(--bento-glass-border);
+  box-shadow: var(--bento-glass-shadow);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+}
+
+.bento-release-item:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.bento-release-rank {
+  font-family: var(--bento-font-clock);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.56);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.bento-release-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgba(18, 12, 28, 0.5);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+.bento-release-meta {
+  min-width: 0;
+}
+
+.bento-release-title {
+  font-family: var(--bento-font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-release-artist {
+  font-size: 12px;
+  color: var(--bento-text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.bento-release-dur {
+  font-size: 12px;
+  color: var(--bento-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-media-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bento-media-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--ness-glass-bg-deep);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid var(--bento-glass-border);
+  box-shadow: var(--bento-glass-shadow);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, background 200ms ease;
+}
+
+.bento-media-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.bento-media-cover-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(18, 12, 28, 0.5);
+  margin-bottom: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+.bento-media-cover-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-media-card:hover .bento-media-cover-wrap img {
+  transform: scale(1.06);
+}
+
+.bento-media-play-fab {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  color: #120d1d;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-media-card:hover .bento-media-play-fab {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.bento-media-title {
+  font-family: var(--bento-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-media-sub {
+  font-size: 12px;
+  color: var(--bento-text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+
+.bento-media-meta {
+  font-size: 11px;
+  color: var(--bento-text-muted);
+  margin-top: 4px;
+}
+
+/* Inline Album/Playlist Tracklist Sheet */
+.bento-collection-panel {
+  margin-top: 14px;
+  padding: 18px 20px;
+  display: none;
+  background: rgba(18, 15, 26, 0.65);
+}
+
+.bento-collection-panel.is-open {
+  display: block;
+  animation: bentoFadeIn 220ms ease;
+}
+
+.bento-collection-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.bento-collection-cover {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
+}
+
+/* ==========================================================================
+   FULL Native NESS Settings Hub Modal (Portaling ALL 11 Native Categories)
+   ========================================================================== */
+.bento-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(8, 6, 14, 0.64);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.bento-drawer-backdrop.is-open {
+  display: flex;
+  animation: bentoFadeIn 200ms ease;
+}
+
+.bento-settings-modal {
+  position: relative;
+  width: min(1080px, calc(100vw - 32px));
+  height: min(740px, calc(100vh - 44px));
+  border-radius: 28px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.20) 0%, rgba(28, 16, 46, 0.56) 36%, rgba(12, 8, 22, 0.78) 100%);
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.08);
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.58),
+    inset 2px 0 4px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.24),
+    0 32px 90px rgba(0, 0, 0, 0.66);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #ffffff;
+}
+
+.bento-settings-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  flex-shrink: 0;
+}
+
+.bento-settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.bento-settings-brand h2 {
+  margin: 0;
+  font-family: var(--bento-font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.bento-settings-brand span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--bento-text-muted);
+}
+
+/* Host container for the REAL native #view-settings */
+.ness-native-settings-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+.ness-native-settings-host #view-settings {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  z-index: auto !important;
+}
+
+.ness-native-settings-host #view-settings .settings-view {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: none !important;
+}
+
+.ness-native-settings-host #view-settings .settings-view > .section-title {
+  display: none !important;
+}
+
+.ness-native-settings-host #view-settings .settings-layout {
+  display: grid !important;
+  grid-template-columns: 242px minmax(0, 1fr) !important;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 0 !important;
+  align-items: stretch !important;
+}
+
+.ness-native-settings-host #settings-nav {
+  background: rgba(8, 8, 12, 0.38) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
+  padding: 14px 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  overflow-y: auto !important;
+  height: 100% !important;
+  max-height: none !important;
+  position: relative !important;
+  width: auto !important;
+  border-radius: 0 !important;
+  box-sizing: border-box;
+}
+
+.ness-native-settings-host #view-settings #settings-nav .settings-nav-active-pill,
+.ness-native-settings-host #view-settings #settings-nav #settings-nav-active-pill {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.32) 0%, rgba(236, 72, 153, 0.36) 52%, rgba(251, 146, 60, 0.32) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.56) !important;
+  border-radius: 14px !important;
+  box-shadow: inset 0 1.5px 3px rgba(255, 255, 255, 0.64), 0 8px 22px rgba(0, 0, 0, 0.28) !important;
+  box-sizing: border-box !important;
+}
+
+body.bento-mood-liquidgold .ness-native-settings-host #view-settings #settings-nav .settings-nav-active-pill,
+body.bento-mood-liquidgold .ness-native-settings-host #view-settings #settings-nav #settings-nav-active-pill {
+  background: var(--ness-solar-grad) !important;
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 8px 22px rgba(246, 242, 30, 0.24) !important;
+}
+
+.ness-native-settings-host #view-settings .settings-search-box {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 0 10px 0 !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-sizing: border-box !important;
+}
+
+.ness-native-settings-host #view-settings .settings-search-box:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(255, 214, 10, 0.18) !important;
+}
+
+.ness-native-settings-host #view-settings .settings-search-icon {
+  position: static !important;
+  transform: none !important;
+  margin: 0 !important;
+  width: 15px !important;
+  height: 15px !important;
+  flex-shrink: 0 !important;
+  color: rgba(255, 255, 255, 0.56) !important;
+  pointer-events: none !important;
+}
+
+.ness-native-settings-host #view-settings #settings-search-input {
+  flex: 1 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  font-family: var(--bento-font-body) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  outline: none !important;
+}
+
+.ness-native-settings-host #view-settings #settings-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.48) !important;
+  opacity: 1 !important;
+}
+
+.ness-native-settings-host #view-settings #btn-close-settings-modal {
+  display: none !important;
+}
+
+.ness-native-settings-host #view-settings .settings-nav-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-family: var(--bento-font-body) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ness-native-settings-host #view-settings .settings-nav-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: #ffffff !important;
+}
+
+.ness-native-settings-host #view-settings .settings-nav-btn.active {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.28) 0%, rgba(236, 72, 153, 0.34) 52%, rgba(251, 146, 60, 0.30) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.56) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+.ness-native-settings-host #view-settings #settings-nav:has(.settings-nav-active-pill.ready) .settings-nav-btn.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+}
+
+body.bento-mood-liquidgold .ness-native-settings-host #view-settings .settings-nav-btn.active {
+  background: var(--ness-solar-grad) !important;
+  border-color: rgba(255, 255, 255, 0.68) !important;
+  color: #09090B !important;
+}
+
+body.bento-mood-liquidgold .ness-native-settings-host #view-settings #settings-nav:has(.settings-nav-active-pill.ready) .settings-nav-btn.active {
+  color: #09090B !important;
+}
+
+.ness-native-settings-host #view-settings .settings-nav-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+  flex-shrink: 0;
+  opacity: 0.84;
+  color: inherit !important;
+}
+
+.ness-native-settings-host #view-settings .settings-nav-btn.active svg {
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+}
+
+body.bento-mood-liquidgold .ness-native-settings-host #view-settings .settings-nav-btn.active svg {
+  color: #09090B !important;
+}
+
+.ness-native-settings-host .settings-nav-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ness-native-settings-host .settings-nav-account-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ness-native-settings-host .settings-nav-account-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ness-native-settings-host .settings-nav-account-sub {
+  font-size: 11px;
+  color: var(--bento-text-muted);
+}
+
+/* Right Content Pane for Native Settings */
+.ness-native-settings-host .settings-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto !important;
+  padding: 20px 24px 36px !important;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+
+.ness-native-settings-host .settings-pane::-webkit-scrollbar,
+.ness-native-settings-host #settings-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ness-native-settings-host .settings-pane::-webkit-scrollbar-thumb,
+.ness-native-settings-host #settings-nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+.ness-native-settings-host .settings-section {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ness-native-settings-host .settings-section.active {
+  display: flex !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.ness-native-settings-host .settings-section-title,
+.ness-native-settings-host .m3-group-title,
+.ness-native-settings-host h3 {
+  font-family: var(--bento-font-display);
+  color: #ffffff;
+  margin: 0 0 8px;
+}
+
+.ness-native-settings-host #view-settings .settings-section-title {
+  display: block;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  color: #ffffff !important;
+  margin: 0 0 4px !important;
+}
+
+.ness-native-settings-host #view-settings .m3-group {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.10) 0%, rgba(20, 20, 26, 0.42) 38%, rgba(8, 8, 11, 0.56) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px rgba(0, 0, 0, 0.42) !important;
+  border-radius: 22px !important;
+  padding: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 56px !important;
+  padding: 12px 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  border-radius: 16px !important;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.ness-native-settings-host #view-settings .setting-item:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Purge upstream Riff duck/coffee donation card & upgrade About Hero Banner to NESS Liquid Glass */
+#support-me-group,
+.support-me-group,
+#support-me-card {
+  display: none !important;
+}
+
+.ness-native-settings-host #view-settings .riff-hero-banner {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(246, 242, 30, 0.26) 0%, rgba(246, 242, 30, 0.05) 38%, transparent 72%),
+    linear-gradient(148deg, rgba(255, 255, 255, 0.13) 0%, rgba(22, 22, 28, 0.56) 44%, rgba(6, 6, 9, 0.84) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 24px !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0 rgba(246, 242, 30, 0.22),
+    0 20px 48px rgba(0, 0, 0, 0.54) !important;
+}
+
+.ness-native-settings-host #view-settings .riff-hero-cookie {
+  background: var(--ness-solar-grad) !important;
+  border-radius: 28px !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.84),
+    0 14px 36px rgba(246, 242, 30, 0.34),
+    0 10px 26px rgba(0, 0, 0, 0.52) !important;
+  transform: rotate(0deg) !important;
+}
+
+.ness-native-settings-host #view-settings .riff-hero-logo-main {
+  background-color: #09090B !important;
+  transform: none !important;
+}
+
+.ness-native-settings-host #view-settings .riff-float-logo {
+  background-color: rgba(246, 242, 30, 0.32) !important;
+}
+
+.ness-native-settings-host #view-settings .riff-hero-title {
+  color: #FFFFFF !important;
+  letter-spacing: 0.08em !important;
+}
+
+.ness-native-settings-host #view-settings .btn-pill-primary {
+  background: linear-gradient(145deg, var(--g1) 0%, var(--g2) 55%, var(--g4) 100%) !important;
+  color: #09090B !important;
+  border: none !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 14px rgba(255, 214, 10, 0.24) !important;
+}
+
+.ness-native-settings-host #view-settings .btn-outline-pill {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #FAFAFC !important;
+}
+
+.ness-native-settings-host #view-settings .btn-outline-pill:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 214, 10, 0.48) !important;
+}
+
+.ness-native-settings-host #view-settings .effect-switch-btn.active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+
+.ness-native-settings-host #view-settings .effect-switch-btn.active .thumb {
+  background: #09090B !important;
+}
+
+.ness-native-settings-host #view-settings .theme-mode-btn.active {
+  background: linear-gradient(145deg, var(--g1) 0%, var(--g2) 55%, var(--g4) 100%) !important;
+  color: #09090B !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(255, 214, 10, 0.25) !important;
+}
+
+.ness-native-settings-host #view-settings .settings-pane {
+  padding: 20px 24px 48px !important;
+}
+
+.ness-native-settings-host #view-settings .settings-section {
+  gap: 16px !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item-top > :first-child {
+  min-width: 0;
+}
+
+.ness-native-settings-host #view-settings .setting-name {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  line-height: 1.35 !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item.stacked {
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item .sl {
+  width: 100% !important;
+}
+
+.ness-native-settings-host #view-settings .setting-item:has(.m3-dropdown.open) {
+  position: relative;
+  z-index: 40;
+}
+
+.ness-native-settings-host #view-settings .m3-dropdown-menu {
+  z-index: 60 !important;
+}
+
+.ness-native-settings-host .setting-info h3,
+.ness-native-settings-host .setting-label {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  margin: 0 !important;
+}
+
+.ness-native-settings-host .setting-info p,
+.ness-native-settings-host .setting-hint {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.66) !important;
+  margin: 2px 0 0 !important;
+  line-height: 1.45;
+}
+
+.ness-native-settings-host select,
+.ness-native-settings-host input[type="text"]:not(#settings-search-input),
+.ness-native-settings-host input[type="url"],
+.ness-native-settings-host input[type="number"],
+.ness-native-settings-host input[type="password"],
+.ness-native-settings-host textarea {
+  background: rgba(14, 12, 22, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  border-radius: 10px !important;
+  padding: 7px 11px;
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+}
+
+/* Native NESS Switch & Action Controls inside injected NESS Dashboard groups */
+.ness-bento-settings-card {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(236, 72, 153, 0.08)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+.bento-setting-group-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.bento-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.bento-setting-info {
+  min-width: 0;
+}
+
+.bento-setting-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.bento-setting-desc {
+  font-size: 12px;
+  color: var(--bento-text-muted);
+  margin-top: 2px;
+}
+
+.bento-select {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 14, 24, 0.88);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+}
+
+.bento-range-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 170px;
+}
+
+.bento-range-inline input[type="range"] {
+  flex: 1;
+  accent-color: var(--g3);
+  cursor: pointer;
+}
+
+.bento-range-val {
+  min-width: 42px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.bento-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bento-logo-color-btn {
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bento-logo-color-btn.active {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bento-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bento-action-btn {
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.bento-action-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.bento-action-btn.danger {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(248, 113, 113, 0.14);
+  color: #fecaca;
+}
+
+.bento-field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bento-text-soft);
+  margin-bottom: 6px;
+}
+
+.bento-text-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 14px;
+  outline: none;
+}
+
+.bento-text-input:focus {
+  border-color: var(--g2);
+}
+
+.bento-mood-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.bento-mood-btn {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bento-mood-btn.active {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bento-mood-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.bento-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+}
+
+/* Native Riff preference hooks synced to Bento */
+body.bento-reduce-motion .mesh-blob,
+body.bento-reduce-motion .bento-marquee-track,
+body.bento-perf-mode .mesh-blob,
+body.bento-perf-mode .bento-marquee-track {
+  animation-play-state: paused !important;
+}
+
+body.bento-perf-mode .bento-card,
+body.bento-perf-mode .bento-bottom-bar,
+body.bento-perf-mode .bento-settings-modal {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.bento-explicit-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+/* User playlists, collection search filter, and Spotify search cards */
+.bento-user-playlists-empty {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.bento-col-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.bento-col-filter-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+  outline: none;
+}
+
+.bento-col-filter-input:focus {
+  border-color: var(--g2);
+}
+
+.bento-search-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 8px;
+  font-family: var(--bento-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.bento-search-subhead:first-child {
+  margin-top: 0;
+}
+
+.bento-search-playlist-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-wrap: wrap;
+}
+
+.bento-search-playlist-banner img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Inline Track Source Indicator (Icon + Source Label beside Artist Name)
+   ========================================================================== */
+.ness-source-inline,
+body.show-source-logo .track-source-logo-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  height: auto !important;
+  margin-right: 6px !important;
+  flex-shrink: 0 !important;
+  vertical-align: middle !important;
+}
+
+.ness-source-inline svg,
+body.show-source-logo .track-source-logo-badge svg {
+  width: 13px !important;
+  height: 13px !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
+.ness-source-label {
+  font-family: var(--bento-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Native Riff Portal Views (#view-playlist-detail, #view-album, #view-artist, #search-results-container)
+   ========================================================================== */
+.ness-native-detail-view {
+  padding-top: 68px !important;
+  padding-bottom: 72px !important;
+}
+
+.ness-native-detail-view > .content-view {
+  display: none !important;
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+  transform: none !important;
+}
+
+.ness-native-detail-view > .content-view.active {
+  display: block !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+#view-native-detail #view-playlist-detail .playlist-detail-header,
+#view-native-detail #view-album .album-header,
+#view-native-detail #view-artist .artist-hero,
+.ness-native-detail-view .playlist-detail-header,
+.ness-native-detail-view #view-album .album-header,
+.ness-native-detail-view #view-artist .artist-hero {
+  position: relative !important;
+  background: var(--ness-glass-bg) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.34) !important;
+  box-shadow: var(--bento-glass-shadow) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.08) !important;
+  border-radius: 26px !important;
+  padding: 24px 26px !important;
+  margin-bottom: 16px !important;
+  box-sizing: border-box !important;
+}
+
+#view-native-detail #view-playlist-detail .playlist-detail-header,
+.ness-native-detail-view .playlist-detail-header {
+  overflow: hidden !important;
+  background: linear-gradient(
+    150deg,
+    rgba(42, 24, 72, 0.72) 0%,
+    rgba(18, 12, 34, 0.84) 56%,
+    rgba(28, 16, 46, 0.76) 100%
+  ) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.16), 0 18px 40px rgba(0, 0, 0, 0.42) !important;
+}
+
+#view-native-detail #view-playlist-detail .playlist-detail-header::before,
+.ness-native-detail-view .playlist-detail-header::before {
+  display: none !important;
+  content: none !important;
+}
+
+#view-native-detail #view-playlist-detail .playlist-detail-header .hero-fx,
+#view-native-detail #view-album .hero-fx,
+.ness-native-detail-view .playlist-detail-header .hero-fx,
+.ness-native-detail-view #view-album .hero-fx {
+  opacity: 0.10 !important;
+  pointer-events: none !important;
+}
+
+body.ness-scrolling .ness-native-detail-view .playlist-detail-header .hero-fx,
+body.ness-scrolling .ness-native-detail-view #view-album .hero-fx {
+  animation-play-state: paused !important;
+}
+
+#view-native-detail #view-artist .artist-content,
+#view-native-detail #view-album .album-tracks-container,
+.ness-native-detail-view #view-artist .artist-content,
+.ness-native-detail-view #view-album .album-tracks-container {
+  background: linear-gradient(154deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 14, 30, 0.34) 44%, rgba(10, 10, 24, 0.44) 100%) !important;
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
+    inset 1.5px 0 2px rgba(125, 211, 252, 0.16),
+    inset 0 -1.5px 2px rgba(251, 146, 60, 0.12),
+    0 18px 42px rgba(0, 0, 0, 0.34) !important;
+  border-radius: 26px !important;
+  padding: 18px 20px 28px !important;
+  box-sizing: border-box !important;
+}
+
+.ness-native-detail-view .playlist-detail-header {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 24px !important;
+}
+
+.ness-native-detail-view .playlist-detail-header #btn-back-playlists {
+  position: absolute !important;
+  top: 16px !important;
+  left: 16px !important;
+  z-index: 6 !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.ness-native-detail-view .playlist-detail-header #btn-back-playlists:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.ness-native-detail-view .playlist-cover-wrapper {
+  margin-top: 32px !important;
+  width: 204px !important;
+  height: 204px !important;
+  min-width: 204px !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.ness-native-detail-view .playlist-cover-wrapper img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+
+.ness-native-detail-view .playlist-meta {
+  flex: 1 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.ness-native-detail-view #playlist-detail-title {
+  font-family: var(--bento-font-display) !important;
+  font-size: clamp(32px, 4.4vw, 54px) !important;
+  font-weight: 800 !important;
+  line-height: 1.05 !important;
+  color: #ffffff !important;
+  margin: 0 !important;
+}
+
+.ness-native-detail-view #playlist-detail-count,
+.ness-native-detail-view .playlist-type-badge {
+  color: rgba(255, 255, 255, 0.76) !important;
+}
+
+#view-native-detail #view-playlist-detail .playlist-content-section,
+.ness-native-detail-view .playlist-content-section {
+  background: linear-gradient(
+    154deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(16, 14, 30, 0.34) 44%,
+    rgba(10, 10, 24, 0.44) 100%
+  ) !important;
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
+    inset 1.5px 0 2px rgba(125, 211, 252, 0.16),
+    inset 0 -1.5px 2px rgba(251, 146, 60, 0.12),
+    0 18px 42px rgba(0, 0, 0, 0.34) !important;
+  border-radius: 26px !important;
+  padding: 18px 20px 32px !important;
+  box-sizing: border-box !important;
+}
+
+.ness-native-detail-view #playlist-tracks-list,
+.ness-native-detail-view #favorites-tracks-list,
+.ness-native-detail-view #local-tracks-list,
+.ness-native-detail-view #album-tracks-list {
+  overflow-anchor: none !important;
+  contain: layout style !important;
+}
+
+.ness-native-detail-view .track-row {
+  contain: layout style;
+}
+
+body.ness-scrolling .ness-native-detail-view .track-row,
+body.ness-scrolling .ness-native-search-host .track-row {
+  transition: none !important;
+  animation: none !important;
+}
+
+.ness-native-detail-view .playlist-table-toolbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  margin-bottom: 12px !important;
+}
+
+.ness-native-detail-view .sp-tracks-table-head {
+  color: rgba(255, 255, 255, 0.62) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.ness-native-detail-view .track-row,
+.ness-native-search-host .track-row {
+  border-radius: 12px !important;
+  color: #ffffff !important;
+}
+
+.ness-native-detail-view .track-row:hover,
+.ness-native-search-host .track-row:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+}
+
+.ness-native-detail-view .track-row-title,
+.ness-native-search-host .track-row-title {
+  color: #ffffff !important;
+}
+
+.ness-native-detail-view .track-row-artist,
+.ness-native-detail-view .track-row-col-album,
+.ness-native-detail-view .track-row-col-plays,
+.ness-native-detail-view .track-row-col-date,
+.ness-native-detail-view .track-row-duration,
+.ness-native-search-host .track-row-artist,
+.ness-native-search-host .track-row-duration {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.ness-native-detail-view .track-row-artist-wrap,
+.ness-native-search-host .track-row-artist-wrap {
+  display: flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  gap: 4px !important;
+}
+
+/* Native Search Portal inside #view-search */
+#view-search {
+  padding-top: 62px !important;
+}
+
+.ness-native-search-host {
+  margin-top: 8px;
+}
+
+.ness-native-search-host #search-results-container:not(.hidden) {
+  display: block !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+.ness-native-search-host #search-filter-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin: 8px 0 18px !important;
+}
+
+.ness-native-search-host .search-chip {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: rgba(255, 255, 255, 0.84) !important;
+  border-radius: 999px !important;
+  padding: 6px 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+.ness-native-search-host .search-chip.active {
+  background: linear-gradient(145deg, var(--g1) 0%, var(--g2) 55%, var(--g4) 100%) !important;
+  border-color: rgba(255, 214, 10, 0.72) !important;
+  color: #09090B !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 14px rgba(255, 214, 10, 0.28) !important;
+}
+
+.ness-native-search-host .search-top-result-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 40%, rgba(9, 9, 12, 0.74) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 16px 38px rgba(0, 0, 0, 0.48) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border-radius: 22px !important;
+}
+
+.ness-native-search-host .search-top-result-title {
+  color: #ffffff !important;
+}
+
+.ness-native-search-host .search-top-result-meta {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  color: rgba(255, 255, 255, 0.74) !important;
+}
+
+.ness-native-search-host .section-sub-header h3 {
+  font-family: var(--bento-font-display) !important;
+  color: #ffffff !important;
+  font-size: 19px !important;
+}
+
+.ness-native-search-host #search-top-songs-list,
+.ness-native-search-host #search-tracks-list {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.09) 0%, rgba(9, 9, 12, 0.66) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 36px rgba(0, 0, 0, 0.44) !important;
+  backdrop-filter: blur(26px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+  border-radius: 22px !important;
+  padding: 8px !important;
+}
+
+.bento-spotify-connect-strip {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.bento-spotify-connect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(12, 12, 15, 0.72) 100%);
+  border: 1px solid rgba(255, 214, 10, 0.42);
+  color: #FAFAFC;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.40);
+}
+
+.bento-spotify-connect-btn:hover {
+  border-color: #FFD60A;
+  background: linear-gradient(145deg, rgba(255, 214, 10, 0.22) 0%, rgba(16, 15, 12, 0.78) 100%);
+}
+
+/* Luminous White Crystal Play Button (matching contoh foto 3) + Obsidian Solar variant in liquidgold */
+.bento-play-btn {
+  background: linear-gradient(155deg, #FFFFFF 0%, rgba(255, 255, 255, 0.90) 100%) !important;
+  color: #120B20 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.95), 0 10px 28px rgba(0, 0, 0, 0.28), 0 0 20px rgba(255, 255, 255, 0.36) !important;
+}
+
+.bento-play-btn:hover {
+  transform: scale(1.06);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 1), 0 12px 32px rgba(0, 0, 0, 0.36), 0 0 26px rgba(255, 255, 255, 0.52) !important;
+}
+
+body.bento-mood-liquidgold .bento-play-btn {
+  background: var(--ness-solar-grad) !important;
+  color: #09090B !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.86), 0 10px 26px rgba(246, 242, 30, 0.34) !important;
+}
+
+body.bento-mood-liquidgold .bento-play-btn:hover {
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), 0 12px 32px rgba(246, 242, 30, 0.50) !important;
+}
+
+.bento-search-bar-wrap {
+  background: var(--ness-glass-bg) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.34) !important;
+  box-shadow: var(--bento-glass-shadow) !important;
+  backdrop-filter: blur(18px) saturate(205%) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(205%) brightness(1.08) !important;
+}
+
+.bento-search-bar-wrap:focus-within {
+  border-color: rgba(255, 255, 255, 0.68) !important;
+}
+
+.bento-media-card {
+  background: var(--ness-glass-bg) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.30) !important;
+  box-shadow: var(--bento-glass-shadow) !important;
+  backdrop-filter: blur(18px) saturate(200%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(200%) brightness(1.06) !important;
+}
+
+.bento-media-card:hover {
+  border-color: rgba(255, 255, 255, 0.52) !important;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.72), 0 22px 48px rgba(0, 0, 0, 0.42) !important;
+}
+
+.bento-media-play-fab {
+  background: linear-gradient(155deg, #FFFFFF 0%, rgba(255, 255, 255, 0.90) 100%) !important;
+  color: #120B20 !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 8px 22px rgba(0, 0, 0, 0.34) !important;
+}
+
+body.bento-mood-liquidgold .bento-media-play-fab {
+  background: var(--ness-solar-grad) !important;
+  color: #09090B !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 22px rgba(246, 242, 30, 0.42) !important;
+}
+
+.bento-drawer {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(20, 12, 34, 0.68) 44%, rgba(10, 7, 18, 0.84) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.32) !important;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.56), 0 28px 80px rgba(0, 0, 0, 0.66) !important;
+  backdrop-filter: blur(26px) saturate(205%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(205%) !important;
+}
+
+body.bento-mode > .riff-ctx-menu {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(20, 12, 34, 0.74) 44%, rgba(10, 7, 18, 0.88) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.30) !important;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.52), 0 24px 60px rgba(0, 0, 0, 0.62) !important;
+  backdrop-filter: blur(26px) saturate(205%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(205%) !important;
+}
+
+.ness-bento-settings-card {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.16) 0%, rgba(139, 92, 246, 0.20) 46%, rgba(236, 72, 153, 0.14) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.30) !important;
+}
+
+.ness-native-search-host #search-tracks-list:empty {
+  display: none !important;
+}
+
+.ness-native-search-host .search-albums-row,
+.ness-native-search-host .search-playlists-row {
+  gap: 12px !important;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 1180px) {
+  .bento-top-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .bento-lyrics-card {
+    grid-column: 1 / -1;
+    height: 200px;
+  }
+  .bento-mid-grid {
+    grid-template-columns: 1fr;
+  }
+  .bento-artist-card {
+    min-height: 200px;
+  }
+  .ness-quick-picks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bento-mix-grid,
+  .bento-media-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .bento-greeting-title {
+    font-size: clamp(20px, 2.2vw, 25px);
+  }
+  #dynamic-island {
+    max-width: min(300px, calc(100vw - 380px));
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --bento-rail-w: 0px;
+    --bento-bottom-h: 66px;
+  }
+  .bento-rail {
+    display: none;
+  }
+  .bento-stage,
+  #bento-mesh-bg,
+  .bento-mesh-bg {
+    border-top-left-radius: 0;
+  }
+  .bento-view {
+    padding: 60px 14px 20px;
+  }
+  .bento-top-grid,
+  .bento-releases-grid,
+  .ness-quick-picks {
+    grid-template-columns: 1fr;
+  }
+  .bento-hero-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .bento-hero-art-wrap {
+    width: 196px;
+    height: 196px;
+    margin: 0 auto;
+  }
+  .bento-mix-grid,
+  .bento-media-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ness-native-settings-host #view-settings .settings-layout {
+    grid-template-columns: 1fr !important;
+  }
+  .ness-native-settings-host #settings-nav {
+    border-right: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    height: auto !important;
+  }
+  .bento-bottom-bar {
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    height: 70px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .bento-bottom-scrubber-row,
+  .bento-transport-sub,
+  .bento-volume-group {
+    display: none;
+  }
+  .bento-bottom-right {
+    display: flex;
+    gap: 4px;
+  }
+  #dynamic-island {
+    width: 286px;
+  }
+  #dynamic-island:not(.is-passthrough):hover,
+  #dynamic-island:not(.is-passthrough).is-expanded {
+    width: calc(100vw - 20px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-home.active .bento-top-grid > *,
+  #view-home.active .bento-mid-grid > *,
+  .bento-marquee-track,
+  .bento-artist-img,
+  .di-mini-eq i,
+  .ness-fx-rim,
+  .ness-fx-sweep,
+  .bento-album-tile.is-playing,
+  .mesh-blob,
+  .bento-clock-digits,
+  .bento-greeting-name,
+  .bento-progress-fill,
+  .bento-bottom-progress-fill,
+  .di-scrubber-fill,
+  .bento-celestial-logo * {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   T18: In-App Devices Hub (Output / Bluetooth Pairing / Smart TV Cast Tabs)
+   ========================================================================== */
+.bento-devices-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bento-devices-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
+  font-family: var(--bento-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.bento-devices-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.bento-devices-tab.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.bento-devices-tab svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.bento-devices-pane {
+  display: none;
+}
+
+.bento-devices-pane.active {
+  display: block;
+}
+
+.bento-devices-pane-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.bento-devices-pane-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-dev-mini-btn {
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.bento-dev-mini-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.20);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.bento-dev-mini-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.bento-bt-row {
+  cursor: default !important;
+}
+
+.bento-dev-inline-action {
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.bento-dev-inline-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.20);
+  transform: translateY(-0.5px);
+}
+
+.bento-dev-inline-action.is-primary {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.85), rgba(236, 72, 153, 0.85));
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.bento-dev-inline-action.is-danger {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.bento-cast-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+}
+
+.bento-cast-banner-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bento-cast-banner-info strong {
+  font-size: 12px;
+  color: #a7f3d0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-cast-banner-info small {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.bento-dev-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+body.bento-mode.theme-light .bento-devices-popover {
+  background: rgba(248, 250, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-devices-tabs {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+body.bento-mode.theme-light .bento-devices-tab {
+  color: rgba(15, 23, 42, 0.62);
+}
+body.bento-mode.theme-light .bento-devices-tab.active {
+  background: #ffffff;
+  color: #0F172A;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+body.bento-mode.theme-light .bento-devices-pane-hint,
+body.bento-mode.theme-light .bento-dev-empty {
+  color: rgba(15, 23, 42, 0.62);
+}
+body.bento-mode.theme-light .bento-dev-mini-btn,
+body.bento-mode.theme-light .bento-dev-inline-action {
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.18);
+  background: rgba(15, 23, 42, 0.06);
+}
+body.bento-mode.theme-light .bento-dev-inline-action.is-primary {
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   T19: Change Lyrics Picker (Upstream Riff 45a5793) & Change Audio Source Modal
+   ========================================================================== */
+.bento-hero-stream-badge.is-clickable {
+  cursor: pointer;
+  font-family: var(--bento-font-body);
+  transition: background 160ms ease, border-color 160ms ease, transform 140ms ease;
+}
+.bento-hero-stream-badge.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.34);
+  transform: translateY(-0.5px);
+}
+.bento-lyrics-pick-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.88);
+  font-family: var(--bento-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.bento-lyrics-pick-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+}
+.bento-lyric-line.is-plain {
+  opacity: 0.86;
+  filter: none;
+  transform: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: default;
+}
+body.bento-mode.theme-light .bento-lyrics-pick-btn {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-lyric-line.is-plain {
+  color: rgba(15, 23, 42, 0.86);
+}
+
+.ness-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 5, 14, 0.66);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.ness-picker-backdrop.is-open {
+  display: flex;
+}
+.ness-picker-dialog {
+  width: min(860px, 94vw);
+  max-height: min(640px, 88vh);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, rgba(22, 18, 36, 0.96) 0%, rgba(12, 10, 22, 0.97) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+}
+.ness-audio-picker-dialog {
+  width: min(720px, 94vw);
+}
+.ness-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ness-picker-title {
+  margin: 0;
+  font-family: var(--bento-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.ness-picker-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.64);
+  line-height: 1.4;
+}
+.ness-picker-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ness-picker-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ness-picker-search-row {
+  display: flex;
+  gap: 8px;
+}
+.ness-picker-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+  outline: none;
+}
+.ness-picker-input:focus {
+  border-color: rgba(168, 85, 247, 0.72);
+  background: rgba(255, 255, 255, 0.11);
+}
+.ness-lyrics-picker-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(250px, 2fr) 3fr;
+  gap: 12px;
+  overflow: hidden;
+}
+.ness-picker-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+  min-height: 220px;
+}
+.ness-audio-picker-list {
+  max-height: 400px;
+}
+.ness-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--bento-font-body);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.ness-picker-item:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.ness-picker-item.is-selected {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: rgba(192, 132, 252, 0.56);
+}
+.ness-picker-item-main {
+  flex: 1;
+  min-width: 0;
+}
+.ness-picker-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ness-picker-item-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ness-picker-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.86);
+  vertical-align: middle;
+}
+.ness-picker-badge.synced {
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+}
+.ness-audio-picker-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+.ness-audio-picker-cta {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.ness-lyrics-preview {
+  margin: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.88);
+  font-family: var(--bento-font-body);
+  font-size: 13px;
+  line-height: 1.62;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ness-picker-empty {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.60);
+}
+.ness-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ness-picker-footer #ness-lyr-picker-auto,
+.ness-picker-footer .ness-picker-hint {
+  margin-right: auto;
+}
+.ness-picker-hint {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.56);
+}
+.ness-picker-btn {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, opacity 140ms ease;
+}
+.ness-picker-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+.ness-picker-btn.primary {
+  background: linear-gradient(135deg, #8B5CF6, #EC4899);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+.ness-picker-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+body.bento-mode.theme-light .ness-picker-dialog {
+  background: rgba(248, 250, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-picker-title,
+body.bento-mode.theme-light .ness-picker-item-title,
+body.bento-mode.theme-light .ness-lyrics-preview,
+body.bento-mode.theme-light .ness-picker-input,
+body.bento-mode.theme-light .ness-picker-btn:not(.primary),
+body.bento-mode.theme-light .ness-picker-close {
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-picker-sub,
+body.bento-mode.theme-light .ness-picker-item-meta,
+body.bento-mode.theme-light .ness-picker-empty,
+body.bento-mode.theme-light .ness-picker-hint {
+  color: rgba(15, 23, 42, 0.64);
+}
+body.bento-mode.theme-light .ness-picker-input,
+body.bento-mode.theme-light .ness-picker-item,
+body.bento-mode.theme-light .ness-lyrics-preview,
+body.bento-mode.theme-light .ness-picker-btn:not(.primary) {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+body.bento-mode.theme-light .ness-picker-badge.synced {
+  background: rgba(16, 185, 129, 0.16);
+  color: #065F46;
+}
+
+/* ==========================================================================
+   Live Online Search Autocomplete & Instant Song Suggestions Dropdown
+   ========================================================================== */
+.bento-search-anchor {
+  position: relative;
+  z-index: 48;
+  margin-bottom: 18px;
+}
+
+.bento-search-anchor .bento-search-bar-wrap {
+  margin-bottom: 0;
+}
+
+.bento-search-clear-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.bento-search-clear-btn[hidden] {
+  display: none !important;
+}
+
+.bento-search-clear-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.bento-search-clear-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.bento-search-suggest {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(24, 18, 38, 0.88) 0%, rgba(14, 10, 24, 0.94) 44%, rgba(8, 6, 14, 0.97) 100%);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 26px 68px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.99);
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-search-suggest.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.bento-search-suggest[hidden] {
+  display: none !important;
+}
+
+.bento-sug-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.bento-sug-grid.is-split {
+  grid-template-columns: minmax(220px, 0.88fr) minmax(320px, 1.35fr);
+}
+
+.bento-sug-col {
+  padding: 12px 10px 10px;
+  min-width: 0;
+}
+
+.bento-sug-grid.is-split .bento-sug-col-queries {
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.bento-sug-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.50);
+  padding: 2px 10px 8px;
+}
+
+.bento-sug-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bento-sug-query-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-family: var(--bento-font-body);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.bento-sug-query-row:hover,
+.bento-sug-query-row.is-highlighted {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.bento-sug-ico {
+  width: 16px;
+  height: 16px;
+  color: rgba(255, 255, 255, 0.54);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bento-sug-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bento-sug-query-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.bento-sug-query-text .bento-sug-typed {
+  color: rgba(255, 255, 255, 0.66);
+  font-weight: 500;
+}
+
+.bento-sug-query-text strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.bento-sug-fill-hint {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.34);
+  flex-shrink: 0;
+}
+
+.bento-sug-query-row:hover .bento-sug-fill-hint,
+.bento-sug-query-row.is-highlighted .bento-sug-fill-hint {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.bento-sug-entity-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--bento-font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.bento-sug-entity-row:hover,
+.bento-sug-entity-row.is-highlighted {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+.bento-sug-art-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.bento-sug-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.bento-sug-art.is-round {
+  border-radius: 50%;
+}
+
+.bento-sug-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 6, 12, 0.56);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.bento-sug-play-overlay svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bento-sug-entity-row:hover .bento-sug-play-overlay,
+.bento-sug-entity-row.is-highlighted .bento-sug-play-overlay {
+  opacity: 1;
+}
+
+.bento-sug-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bento-sug-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.96);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bento-sug-mark {
+  background: transparent;
+  color: var(--g1, #fde047);
+  font-weight: 700;
+}
+
+.bento-sug-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bento-sug-sub .ness-source-inline {
+  flex-shrink: 0;
+}
+
+.bento-sug-sub .ness-source-label {
+  display: none;
+}
+
+.bento-sug-sub > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bento-sug-dur {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.54);
+  flex-shrink: 0;
+}
+
+.bento-sug-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.78);
+  flex-shrink: 0;
+}
+
+.bento-sug-loading {
+  padding: 14px 10px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.bento-sug-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.bento-sug-all-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-family: var(--bento-font-body);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.bento-sug-all-btn:hover,
+.bento-sug-all-btn.is-highlighted {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.bento-sug-kbd {
+  font-family: var(--bento-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 880px) {
+  .bento-sug-grid.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bento-sug-grid.is-split .bento-sug-col-queries {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  }
+}
+
+body.bento-mode.theme-light .bento-search-suggest {
+  background: rgba(248, 250, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.22);
+}
+body.bento-mode.theme-light .bento-sug-heading,
+body.bento-mode.theme-light .bento-sug-sub,
+body.bento-mode.theme-light .bento-sug-dur,
+body.bento-mode.theme-light .bento-sug-ico,
+body.bento-mode.theme-light .bento-sug-loading {
+  color: rgba(15, 23, 42, 0.60);
+}
+body.bento-mode.theme-light .bento-sug-query-row,
+body.bento-mode.theme-light .bento-sug-query-text strong,
+body.bento-mode.theme-light .bento-sug-title,
+body.bento-mode.theme-light .bento-sug-all-btn {
+  color: #0F172A;
+}
+body.bento-mode.theme-light .bento-sug-query-text .bento-sug-typed {
+  color: rgba(15, 23, 42, 0.56);
+}
+body.bento-mode.theme-light .bento-sug-mark {
+  color: #6D28D9;
+}
+body.bento-mode.theme-light .bento-sug-query-row:hover,
+body.bento-mode.theme-light .bento-sug-query-row.is-highlighted,
+body.bento-mode.theme-light .bento-sug-entity-row:hover,
+body.bento-mode.theme-light .bento-sug-entity-row.is-highlighted,
+body.bento-mode.theme-light .bento-sug-all-btn:hover,
+body.bento-mode.theme-light .bento-sug-all-btn.is-highlighted {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+body.bento-mode.theme-light .bento-sug-grid.is-split .bento-sug-col-queries,
+body.bento-mode.theme-light .bento-sug-footer {
+  border-color: rgba(15, 23, 42, 0.10);
+}
+body.bento-mode.theme-light .bento-sug-footer {
+  background: rgba(15, 23, 42, 0.03);
+}
+body.bento-mode.theme-light .bento-search-clear-btn {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0F172A;
+}
+
+/* Pause marquee GPU compositor animations when window is hidden/minimized */
+body.hidden-window .bento-marquee-track,
+body.app-paused .bento-marquee-track {
+  animation-play-state: paused !important;
+}
+
+/* Spotify-grade 2-tab Queue & History View */
+.bento-queue-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.bento-queue-tab {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: 600 13px/1 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.bento-queue-tab.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0b0e;
+}
+.bento-queue-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 32px;
+}
+.bento-queue-panel .bento-track-row {
+  grid-template-columns: 28px 46px minmax(0, 1fr) auto auto;
+  gap: 12px;
+}
+.bento-queue-panel .bento-track-row.is-playing {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.30);
+}
+.bento-queue-panel .bento-track-row-num {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.62);
+}
+.bento-queue-panel .bento-track-row.is-playing .bento-track-row-num {
+  color: var(--g4, #FDE047);
+}
+[data-repeat-mode="one"] {
+  position: relative;
+}
+[data-repeat-mode="one"]::after {
+  content: '1';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: var(--g4, #FDE047);
+  color: #0b0b0e;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.bento-queue-sec-title {
+  margin: 14px 4px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+}
+.bento-queue-sec-title:first-child {
+  margin-top: 4px;
+}
+.bento-queue-sec-empty {
+  padding: 14px 16px;
+  border-radius: 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.64);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.bento-queue-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+}
+.bento-queue-rm-btn {
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.68);
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+.bento-track-row:hover .bento-queue-rm-btn,
+.bento-queue-rm-btn:focus-visible {
+  opacity: 1;
+}
+.bento-queue-rm-btn:hover {
+  background: rgba(244, 63, 94, 0.28);
+  color: #ffffff;
+}
+body.bento-mode.theme-light .bento-queue-tabs {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+body.bento-mode.theme-light .bento-queue-tab {
+  color: rgba(15, 23, 42, 0.7);
+}
+body.bento-mode.theme-light .bento-queue-tab.active {
+  background: #0f172a;
+  color: #ffffff;
+}
+body.bento-mode.theme-light .bento-queue-sec-title {
+  color: rgba(15, 23, 42, 0.6);
+}
+body.bento-mode.theme-light .bento-queue-tag {
+  background: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+
+/* ==========================================================================
+   Frameless Window Drag Strip & Crystal Glass Window Controls (Min / Max / Close)
+   ========================================================================== */
+.bento-window-dragbar {
+  position: fixed;
+  top: 0;
+  left: var(--bento-rail-w);
+  right: 128px;
+  height: 18px;
+  z-index: 9400;
+  -webkit-app-region: drag;
+  background: transparent;
+}
+
+.bento-win-controls {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  z-index: 99990;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    156deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 40%,
+    rgba(10, 14, 28, 0.24) 76%,
+    rgba(255, 255, 255, 0.11) 100%
+  );
+  backdrop-filter: blur(16px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(16px) saturate(195%) brightness(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.68),
+    inset 1px 0 1.5px rgba(56, 189, 248, 0.16),
+    inset 0 -1px 1.5px rgba(251, 146, 60, 0.12),
+    0 10px 26px rgba(0, 0, 0, 0.28);
+  -webkit-app-region: no-drag;
+}
+
+.bento-win-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.bento-win-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.bento-win-btn:active {
+  transform: scale(0.92);
+}
+
+.bento-win-btn.is-close:hover {
+  background: rgba(244, 63, 94, 0.86);
+  color: #ffffff;
+}
+
+body.bento-mode.theme-light .bento-win-controls,
+body.bento-mode.bento-light-mode .bento-win-controls {
+  background: linear-gradient(156deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 252, 0.80) 100%);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+body.bento-mode.theme-light .bento-win-btn,
+body.bento-mode.bento-light-mode .bento-win-btn {
+  color: rgba(15, 23, 42, 0.82);
+}
+
+body.bento-mode.theme-light .bento-win-btn:hover,
+body.bento-mode.bento-light-mode .bento-win-btn:hover {
+  background: rgba(15, 23, 42, 0.10);
+  color: #0F172A;
+}
+
+body.bento-mode.theme-light .bento-win-btn.is-close:hover,
+body.bento-mode.bento-light-mode .bento-win-btn.is-close:hover {
+  background: rgba(244, 63, 94, 0.90);
+  color: #ffffff;
+}
+
+/* Give header breathing room on right so top-right window controls never collide with Queue tabs or Import buttons */
+#view-queue .bento-header,
+#view-library .bento-header,
+#view-search .bento-search-anchor {
+  padding-top: 34px;
+}
+
+/* Active Spotify-style Shuffle toggle highlight on Album / Playlist / Favorites headers */
+#btn-shuffle-album.is-active,
+#btn-shuffle-album.active,
+#btn-play-playlist-shuffle.is-active,
+#btn-play-playlist-shuffle.active,
+#btn-shuffle-favorites.is-active,
+#btn-shuffle-favorites.active {
+  color: var(--g4, #FDE047) !important;
+  background: rgba(253, 224, 71, 0.16) !important;
+  border: 1px solid rgba(253, 224, 71, 0.48) !important;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.24) !important;
+}
+
+/* Thick Crystal Glass refinement for Queue rows & Playlist Detail header */
+.bento-queue-panel .bento-track-row {
+  background: linear-gradient(154deg, rgba(255, 255, 255, 0.13) 0%, rgba(14, 14, 28, 0.24) 68%, rgba(255, 255, 255, 0.08) 100%);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.45), 0 8px 20px rgba(0, 0, 0, 0.20);
+}
+
+#view-native-detail #view-playlist-detail .playlist-detail-header,
+#view-native-detail #view-album .album-header,
+#view-native-detail #view-album .album-side {
+  background: linear-gradient(152deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 14, 30, 0.26) 52%, rgba(255, 255, 255, 0.10) 100%) !important;
+  backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.65),
+    inset 1.5px 0 2px rgba(125, 211, 252, 0.18),
+    inset 0 -1.5px 2px rgba(251, 146, 60, 0.14),
+    0 18px 42px rgba(0, 0, 0, 0.30) !important;
+  isolation: isolate !important;
+  transform: translateZ(0) !important;
+}
+
+/* Fix Blurred Cover Background: kill legacy styles.css transform:scale(4) & solid #0a0a0e black curtain! */
+body.bento-mode #cover-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  transform: none !important;
+  transform-origin: center center !important;
+  background: transparent !important;
+  contain: layout style paint !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+
+body.bento-mode #cover-bg .cover-bg-layer {
+  position: absolute !important;
+  inset: -48px !important;
+  width: calc(100% + 96px) !important;
+  height: calc(100% + 96px) !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  filter: blur(var(--ness-cover-blur, 34px)) saturate(1.65) brightness(var(--cover-bg-brightness, 0.72)) !important;
+  opacity: 0;
+  transition: opacity 420ms ease !important;
+}
+
+body.bento-mode #cover-bg .cover-bg-layer.on {
+  opacity: 1 !important;
+}
+
+body.bento-mode #cover-bg .cover-bg-blob {
+  display: none !important;
+}
+
+/* Complete High-Contrast Light Mode Polish for Settings Modal (Apple Sonoma/Sequoia Glass) */
+body.bento-mode.theme-light .bento-settings-modal,
+body.bento-mode.bento-light-mode .bento-settings-modal {
+  background: linear-gradient(152deg, rgba(255, 255, 255, 0.94) 0%, rgba(242, 246, 254, 0.96) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-settings-topbar,
+body.bento-mode.bento-light-mode .bento-settings-topbar {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-bottom-color: rgba(15, 23, 42, 0.10) !important;
+}
+body.bento-mode.theme-light .bento-settings-brand h2,
+body.bento-mode.bento-light-mode .bento-settings-brand h2,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-section-title,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-section-title,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .setting-name,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .setting-name,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-setting-group-title,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-setting-group-title,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-setting-label,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-setting-label,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-toggle-row,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-toggle-row {
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-settings-brand span,
+body.bento-mode.bento-light-mode .bento-settings-brand span,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .setting-hint,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .setting-hint,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-setting-desc,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-setting-desc {
+  color: rgba(15, 23, 42, 0.66) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-sidebar,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-sidebar {
+  background: rgba(15, 23, 42, 0.04) !important;
+  border-right: 1px solid rgba(15, 23, 42, 0.10) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-nav-btn,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-nav-btn {
+  color: rgba(15, 23, 42, 0.78) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-nav-btn:hover,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-nav-btn:hover {
+  background: rgba(15, 23, 42, 0.07) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-nav-btn.active,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-nav-btn.active {
+  background: rgba(15, 23, 42, 0.12) !important;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .m3-group,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .m3-group {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .setting-item,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .setting-item {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .setting-item:hover,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .setting-item:hover {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .btn-outline-pill,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .btn-outline-pill {
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-search-input,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-search-input,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-text-input,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-text-input,
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .bento-select,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bento-select {
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #0F172A !important;
+}
+body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-search-input::placeholder,
+body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-search-input::placeholder {
+  color: rgba(15, 23, 42, 0.50) !important;
+}

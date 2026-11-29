@@ -1,0 +1,64 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="ness_bw_squircle">
+      <rect x="24" y="24" width="976" height="976" rx="224"/>
+    </clipPath>
+    <linearGradient id="ness_bw_bg" x1="120" y1="24" x2="904" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="55%" stop-color="#030304"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <linearGradient id="ness_bw_rim" x1="160" y1="24" x2="864" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Pure obsidian-black squircle body -->
+  <g clip-path="url(#ness_bw_squircle)">
+    <rect x="24" y="24" width="976" height="976" fill="url(#ness_bw_bg)"/>
+
+    <!-- Centered, optically balanced pure monochrome emblem faithful to reference -->
+    <g transform="translate(512 512) scale(1.07) translate(-512 -504)">
+      <!-- Left-to-top tapering crescent orbital swoosh (clean black gap above main star's left spike) -->
+      <path fill="#FFFFFF"
+            d="M 526 392
+               C 386 410, 240 476, 184 556
+               C 142 618, 178 682, 266 690
+               C 224 670, 206 632, 224 584
+               C 254 508, 376 440, 522 406
+               Z"/>
+
+      <!-- Bottom-to-right graceful tapering crescent orbital swoosh -->
+      <path fill="#FFFFFF"
+            d="M 556 620
+               C 694 574, 826 502, 874 426
+               C 912 368, 874 324, 788 330
+               C 836 346, 850 380, 826 420
+               C 786 488, 672 556, 554 606
+               Z"/>
+
+      <!-- Primary tall slender 4-point celestial star -->
+      <path fill="#FFFFFF"
+            d="M 546 188
+               C 558 370, 596 452, 740 480
+               C 596 508, 558 590, 546 782
+               C 534 590, 496 508, 356 480
+               C 496 452, 534 370, 546 188
+               Z"/>
+
+      <!-- Companion lower-left 4-point celestial star -->
+      <path fill="#FFFFFF"
+            d="M 352 544
+               C 360 612, 378 640, 438 654
+               C 378 668, 360 696, 352 764
+               C 344 696, 326 668, 266 654
+               C 326 640, 344 612, 352 544
+               Z"/>
+    </g>
+  </g>
+
+  <!-- Crisp hairline monochrome rim border -->
+  <rect x="28" y="28" width="968" height="968" rx="220" stroke="url(#ness_bw_rim)" stroke-width="6"/>
+</svg>

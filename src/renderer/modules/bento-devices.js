@@ -1,0 +1,660 @@
+'use strict';
+
+/**
+ * NESS In-App Devices, Bluetooth Pairing & Smart TV Cast Controller
+ * Modular UI controller extracted from bento-app.js.
+ * Runs 100% inside NESS:
+ *  - Local audio output switching via setSinkId
+ *  - In-app Windows Bluetooth paired listing, nearby discovery, pairing & A2DP connect
+ *  - In-app Smart TV & Wi-Fi Speaker discovery + casting (Chromecast / Google TV + DLNA/UPnP)
+ */
+(function initNessDevicesModule() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  const ICONS = {
+    speaker: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>',
+    bluetooth: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>',
+    tv: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+    cast: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>',
+    check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>'
+  };
+
+  const devState = {
+    open: false,
+    tab: 'local', // 'local' | 'bluetooth' | 'cast'
+    activeOutputDeviceId: 'default',
+    activeOutputLabel: 'Default Sistem',
+    btPaired: [],
+    btNearby: [],
+    btLoading: false,
+    btScanning: false,
+    castDevices: [],
+    castLoading: false,
+    activeCast: null,
+    lanIp: ''
+  };
+
+  let deps = {
+    apiUrl: async (p) => `http://127.0.0.1:${(window.state && window.state.serverPort) || 38472}${p}`,
+    showToast: () => {},
+    getAudioEl: () => document.getElementById('native-audio'),
+    getActiveTrack: () => (window.state && window.state.currentTrack) || null
+  };
+
+  function esc(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function classifyOutputDevice(label) {
+    const low = String(label || '').toLowerCase();
+    if (/(bluetooth|airpods|buds|headphone|headset|wh-|wf-|jbl|bose|marshall|earphone|tws|hands-free|beats|tozo|sony\s+w)/i.test(low)) {
+      return { kind: 'bluetooth', icon: ICONS.bluetooth, tag: 'Bluetooth' };
+    }
+    if (/(tv|hdmi|displayport|samsung|lg\s|bravia|roku|chromecast|nvidia\s+high|amd\s+high|intel.*display|monitor|projector)/i.test(low)) {
+      return { kind: 'tv', icon: ICONS.tv, tag: 'TV / HDMI' };
+    }
+    return { kind: 'speaker', icon: ICONS.speaker, tag: 'Speaker' };
+  }
+
+  function authHeaders() {
+    const tok = (window.electronAPI && window.electronAPI.serverToken) || '';
+    return tok ? { 'x-riff-token': tok, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+  }
+
+  function updateTriggerBadge() {
+    const btn = document.getElementById('bottom-btn-devices');
+    const sub = document.getElementById('bento-devices-active-sub');
+    const isCasting = Boolean(devState.activeCast && devState.activeCast.device);
+    const isExternal = isCasting || (devState.activeOutputDeviceId && devState.activeOutputDeviceId !== 'default');
+    const label = isCasting
+      ? `Cast: ${devState.activeCast.device.name}`
+      : `Output: ${devState.activeOutputLabel}`;
+    if (btn) {
+      btn.classList.toggle('has-external-device', isExternal);
+      btn.title = isExternal
+        ? `${label} · Klik untuk kelola perangkat`
+        : 'Hubungkan ke TV / Bluetooth / Speaker';
+    }
+    if (sub) sub.textContent = label;
+  }
+
+  function buildPopoverMarkup() {
+    return `
+      <div class="bento-devices-head">
+        <div class="bento-devices-head-info">
+          <div class="bento-devices-title">Hubungkan Perangkat</div>
+          <div class="bento-devices-sub" id="bento-devices-active-sub">Output: Default Sistem</div>
+        </div>
+        <button type="button" class="bento-icon-btn bento-devices-refresh-btn" id="bento-devices-refresh" aria-label="Segarkan perangkat" title="Segarkan perangkat">${ICONS.refresh}</button>
+      </div>
+      <div class="bento-devices-tabs" role="tablist" aria-label="Jenis koneksi perangkat">
+        <button type="button" class="bento-devices-tab active" data-dev-tab="local" role="tab" aria-selected="true">${ICONS.speaker}<span>Output</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="bluetooth" role="tab" aria-selected="false">${ICONS.bluetooth}<span>Bluetooth</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="cast" role="tab" aria-selected="false">${ICONS.cast}<span>Smart TV</span></button>
+      </div>
+      <div class="bento-devices-pane active" id="bento-dev-pane-local">
+        <div class="bento-devices-list" id="bento-devices-list"></div>
+      </div>
+      <div class="bento-devices-pane" id="bento-dev-pane-bluetooth">
+        <div class="bento-devices-pane-toolbar">
+          <span class="bento-devices-pane-hint">Pairing &amp; sambung Bluetooth langsung di NESS</span>
+          <button type="button" class="bento-dev-mini-btn" id="bento-bt-scan-btn">Pindai Sekitar</button>
+        </div>
+        <div class="bento-devices-list" id="bento-bt-list"></div>
+      </div>
+      <div class="bento-devices-pane" id="bento-dev-pane-cast">
+        <div class="bento-devices-pane-toolbar">
+          <span class="bento-devices-pane-hint" id="bento-cast-lan-hint">Chromecast, Google TV &amp; DLNA Wi-Fi</span>
+          <button type="button" class="bento-dev-mini-btn" id="bento-cast-scan-btn">Pindai TV</button>
+        </div>
+        <div id="bento-cast-active-banner" class="bento-cast-banner" style="display:none;"></div>
+        <div class="bento-devices-list" id="bento-cast-list"></div>
+      </div>
+    `;
+  }
+
+  async function selectLocalAudioOutput(deviceId, label) {
+    const targetId = (!deviceId || deviceId === 'default') ? 'default' : deviceId;
+    try {
+      if (typeof window.applyAudioOutputDevice === 'function') {
+        await window.applyAudioOutputDevice(targetId);
+      } else {
+        try { localStorage.setItem('riff_audio_output_device', targetId); } catch (_) {}
+        const sink = targetId === 'default' ? '' : targetId;
+        const audio = deps.getAudioEl();
+        if (audio && typeof audio.setSinkId === 'function') await audio.setSinkId(sink).catch(() => {});
+        if (window.audioEngine && window.audioEngine.ctx && typeof window.audioEngine.ctx.setSinkId === 'function') {
+          await window.audioEngine.ctx.setSinkId(sink).catch(() => {});
+        }
+      }
+    } catch (_) {}
+    devState.activeOutputDeviceId = targetId;
+    devState.activeOutputLabel = label || 'Default Sistem';
+    updateTriggerBadge();
+    deps.showToast(`Audio dialihkan ke ${devState.activeOutputLabel}`);
+    await refreshLocalOutputs();
+  }
+
+  async function refreshLocalOutputs() {
+    const listEl = document.getElementById('bento-devices-list');
+    if (!listEl) return;
+    const savedId = localStorage.getItem('riff_audio_output_device') || 'default';
+    let osDefaultName = '';
+    try {
+      if (window.electronAPI && typeof window.electronAPI.getAudioOutputInfo === 'function') {
+        const info = await window.electronAPI.getAudioOutputInfo();
+        const raw = info && info.name ? String(info.name).trim() : '';
+        if (raw && !/^default(\s+output|\s+audio)?$/i.test(raw)) osDefaultName = raw;
+      }
+    } catch (_) {}
+
+    let outputs = [];
+    try {
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === 'function') {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        outputs = devs.filter((d) => d && d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      }
+    } catch (_) {}
+
+    const frag = document.createDocumentFragment();
+    const isDef = !savedId || savedId === 'default';
+    let activeLabel = osDefaultName ? `Default Sistem · ${osDefaultName}` : 'Default Sistem';
+
+    const makeRow = (id, label, iconHtml, tagText, isSelected) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bento-device-row' + (isSelected ? ' is-selected' : '');
+      btn.dataset.deviceId = id;
+      btn.innerHTML = `
+        <span class="bento-device-icon">${iconHtml}</span>
+        <span class="bento-device-copy">
+          <span class="bento-device-name">${esc(label)}</span>
+          <span class="bento-device-tag">${esc(tagText)}</span>
+        </span>
+        <span class="bento-device-check" aria-hidden="true">${isSelected ? ICONS.check : ''}</span>
+      `;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectLocalAudioOutput(id, label);
+      });
+      return btn;
+    };
+
+    frag.appendChild(makeRow('default', activeLabel, ICONS.speaker, 'Otomatis mengikuti OS', isDef));
+    for (const dev of outputs) {
+      const cleanLabel = (dev.label || `Perangkat Audio (${dev.deviceId.slice(0, 5)})`).replace(/^Default\s*-\s*/i, '').trim();
+      const cls = classifyOutputDevice(cleanLabel);
+      const isSel = dev.deviceId === savedId;
+      if (isSel) activeLabel = cleanLabel;
+      frag.appendChild(makeRow(dev.deviceId, cleanLabel, cls.icon, cls.tag, isSel));
+    }
+    listEl.innerHTML = '';
+    listEl.appendChild(frag);
+    devState.activeOutputDeviceId = savedId;
+    devState.activeOutputLabel = activeLabel;
+    updateTriggerBadge();
+  }
+
+  function renderBluetoothList() {
+    const listEl = document.getElementById('bento-bt-list');
+    if (!listEl) return;
+    if (devState.btLoading && devState.btPaired.length === 0 && devState.btNearby.length === 0) {
+      listEl.innerHTML = '<div class="bento-dev-empty">Memuat perangkat Bluetooth...</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    const paired = devState.btPaired || [];
+    const nearby = devState.btNearby || [];
+
+    if (paired.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'bento-devices-section-label';
+      lbl.textContent = `Terpasang (${paired.length})`;
+      frag.appendChild(lbl);
+
+      for (const dev of paired) {
+        const row = document.createElement('div');
+        row.className = 'bento-device-row bento-bt-row' + (dev.connected ? ' is-selected' : '');
+        row.innerHTML = `
+          <span class="bento-device-icon">${ICONS.bluetooth}</span>
+          <span class="bento-device-copy">
+            <span class="bento-device-name">${esc(dev.name)}</span>
+            <span class="bento-device-tag">${dev.connected ? 'Tersambung · Siap diputar' : 'Terpasang · Belum tersambung'}</span>
+          </span>
+          <button type="button" class="bento-dev-inline-action" data-bt-connect="${esc(dev.name)}">${dev.connected ? 'Pakai' : 'Sambung'}</button>
+        `;
+        const actBtn = row.querySelector('[data-bt-connect]');
+        if (actBtn) {
+          actBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            actBtn.disabled = true;
+            actBtn.textContent = '...';
+            try {
+              const r = await fetch(await deps.apiUrl('/api/bt/connect'), {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({ id: dev.name })
+              });
+              const d = await r.json();
+              deps.showToast(d.message || (d.ok ? `Tersambung ke ${dev.name}` : `Aktifkan ${dev.name} lalu coba lagi`));
+              await refreshLocalOutputs();
+              // Automatically route audio to the newly connected Bluetooth sink if Chromium sees it
+              if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                const sinks = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audiooutput');
+                const matched = sinks.find((x) => x.label && x.label.toLowerCase().includes(dev.name.toLowerCase().slice(0, 10)));
+                if (matched) await selectLocalAudioOutput(matched.deviceId, matched.label);
+              }
+              await refreshBluetoothPaired();
+            } catch (_) {
+              deps.showToast(`Gagal menyambung ke ${dev.name}`);
+            } finally {
+              actBtn.disabled = false;
+            }
+          });
+        }
+        frag.appendChild(row);
+      }
+    }
+
+    if (devState.btScanning) {
+      const scanHint = document.createElement('div');
+      scanHint.className = 'bento-dev-empty';
+      scanHint.textContent = 'Memindai perangkat Bluetooth sekitar (5 detik)...';
+      frag.appendChild(scanHint);
+    } else if (nearby.length > 0) {
+      const lbl2 = document.createElement('div');
+      lbl2.className = 'bento-devices-section-label';
+      lbl2.textContent = `Ditemukan di Sekitar (${nearby.length})`;
+      frag.appendChild(lbl2);
+
+      for (const dev of nearby) {
+        const row = document.createElement('div');
+        row.className = 'bento-device-row bento-bt-row';
+        row.innerHTML = `
+          <span class="bento-device-icon">${ICONS.bluetooth}</span>
+          <span class="bento-device-copy">
+            <span class="bento-device-name">${esc(dev.name)}</span>
+            <span class="bento-device-tag">${dev.protocol === 'ble' ? 'Bluetooth LE' : 'Bluetooth Audio'} · Belum dipasangkan</span>
+          </span>
+          <button type="button" class="bento-dev-inline-action is-primary" data-bt-pair="${esc(dev.id)}">Pasangkan</button>
+        `;
+        const pairBtn = row.querySelector('[data-bt-pair]');
+        if (pairBtn) {
+          pairBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            pairBtn.disabled = true;
+            pairBtn.textContent = 'Pairing...';
+            try {
+              const r = await fetch(await deps.apiUrl('/api/bt/pair'), {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({ id: dev.id })
+              });
+              const d = await r.json();
+              deps.showToast(d.message || (d.ok ? `${dev.name} dipasangkan!` : 'Pairing gagal'));
+              if (d.ok) {
+                devState.btNearby = devState.btNearby.filter((x) => x.id !== dev.id);
+                await refreshBluetoothPaired();
+                await refreshLocalOutputs();
+              }
+            } catch (_) {
+              deps.showToast(`Gagal memasangkan ${dev.name}`);
+            } finally {
+              pairBtn.disabled = false;
+              pairBtn.textContent = 'Pasangkan';
+            }
+          });
+        }
+        frag.appendChild(row);
+      }
+    } else if (paired.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'bento-dev-empty';
+      empty.textContent = 'Belum ada perangkat Bluetooth terdeteksi. Nyalakan mode pairing lalu klik "Pindai Sekitar".';
+      frag.appendChild(empty);
+    }
+
+    listEl.innerHTML = '';
+    listEl.appendChild(frag);
+  }
+
+  async function refreshBluetoothPaired() {
+    devState.btLoading = true;
+    renderBluetoothList();
+    try {
+      const r = await fetch(await deps.apiUrl('/api/bt/devices'), { headers: authHeaders() });
+      const d = await r.json();
+      if (d && Array.isArray(d.devices)) devState.btPaired = d.devices;
+    } catch (_) {}
+    devState.btLoading = false;
+    renderBluetoothList();
+  }
+
+  async function scanBluetoothNearby() {
+    if (devState.btScanning) return;
+    devState.btScanning = true;
+    const btn = document.getElementById('bento-bt-scan-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Memindai...'; }
+    renderBluetoothList();
+    try {
+      const r = await fetch(await deps.apiUrl('/api/bt/scan'), { headers: authHeaders() });
+      const d = await r.json();
+      if (d && Array.isArray(d.devices)) devState.btNearby = d.devices;
+      if (!d.devices || d.devices.length === 0) {
+        deps.showToast('Tidak ada perangkat Bluetooth baru dalam mode pairing di sekitar.');
+      }
+    } catch (_) {
+      deps.showToast('Pemindaian Bluetooth gagal.');
+    } finally {
+      devState.btScanning = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Pindai Sekitar'; }
+      renderBluetoothList();
+    }
+  }
+
+  function renderCastList() {
+    const listEl = document.getElementById('bento-cast-list');
+    const bannerEl = document.getElementById('bento-cast-active-banner');
+    const lanHint = document.getElementById('bento-cast-lan-hint');
+    if (lanHint && devState.lanIp) {
+      lanHint.textContent = `Wi-Fi LAN ${devState.lanIp} · Chromecast & DLNA TV`;
+    }
+
+    if (bannerEl) {
+      if (devState.activeCast && devState.activeCast.device) {
+        bannerEl.style.display = 'flex';
+        bannerEl.innerHTML = `
+          <div class="bento-cast-banner-info">
+            <strong>Casting ke ${esc(devState.activeCast.device.name)}</strong>
+            <small>${esc(devState.activeCast.protocol.toUpperCase())} · ${esc((devState.activeCast.track && devState.activeCast.track.title) || 'Aktif')}</small>
+          </div>
+          <button type="button" class="bento-dev-inline-action is-danger" id="bento-cast-disconnect-btn">Putus</button>
+        `;
+        const discBtn = bannerEl.querySelector('#bento-cast-disconnect-btn');
+        if (discBtn) {
+          discBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await sendCastControl('stop');
+            deps.showToast('Sesi Cast ke Smart TV diputus.');
+          });
+        }
+      } else {
+        bannerEl.style.display = 'none';
+        bannerEl.innerHTML = '';
+      }
+    }
+
+    if (!listEl) return;
+    if (devState.castLoading && devState.castDevices.length === 0) {
+      listEl.innerHTML = '<div class="bento-dev-empty">Memindai Smart TV, Chromecast &amp; DLNA di jaringan Wi-Fi...</div>';
+      return;
+    }
+    if (devState.castDevices.length === 0) {
+      listEl.innerHTML = '<div class="bento-dev-empty">Belum ada Smart TV / Chromecast terdeteksi di Wi-Fi yang sama. Pastikan TV menyala lalu klik "Pindai TV".</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const dev of devState.castDevices) {
+      const isActive = Boolean(devState.activeCast && devState.activeCast.device && devState.activeCast.device.id === dev.id);
+      const row = document.createElement('div');
+      row.className = 'bento-device-row bento-bt-row' + (isActive ? ' is-selected' : '');
+      row.innerHTML = `
+        <span class="bento-device-icon">${dev.protocol === 'chromecast' ? ICONS.cast : ICONS.tv}</span>
+        <span class="bento-device-copy">
+          <span class="bento-device-name">${esc(dev.name)}</span>
+          <span class="bento-device-tag">${esc(dev.model)} · ${dev.protocol === 'chromecast' ? 'Chromecast' : 'DLNA TV'} (${esc(dev.host)})</span>
+        </span>
+        <button type="button" class="bento-dev-inline-action ${isActive ? 'is-danger' : 'is-primary'}" data-cast-id="${esc(dev.id)}">${isActive ? 'Putus' : 'Cast'}</button>
+      `;
+      const castBtn = row.querySelector('[data-cast-id]');
+      if (castBtn) {
+        castBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (isActive) {
+            await sendCastControl('stop');
+            return;
+          }
+          castBtn.disabled = true;
+          castBtn.textContent = 'Cast...';
+          try {
+            await castActiveTrackToDevice(dev);
+          } finally {
+            castBtn.disabled = false;
+            renderCastList();
+          }
+        });
+      }
+      frag.appendChild(row);
+    }
+    listEl.innerHTML = '';
+    listEl.appendChild(frag);
+  }
+
+  async function discoverCastDevices() {
+    if (devState.castLoading) return;
+    devState.castLoading = true;
+    const btn = document.getElementById('bento-cast-scan-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Memindai...'; }
+    renderCastList();
+    try {
+      const r = await fetch(await deps.apiUrl('/api/cast/discover'), { headers: authHeaders() });
+      const d = await r.json();
+      if (d) {
+        devState.lanIp = d.lanIp || '';
+        if (Array.isArray(d.devices)) devState.castDevices = d.devices;
+        devState.activeCast = d.activeCast || null;
+      }
+    } catch (_) {}
+    devState.castLoading = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Pindai TV'; }
+    updateTriggerBadge();
+    renderCastList();
+  }
+
+  async function castActiveTrackToDevice(device) {
+    const audio = deps.getAudioEl();
+    const track = deps.getActiveTrack();
+    const streamUrl = (audio && audio.currentSrc) || (audio && audio.getAttribute('src')) || '';
+    if (!streamUrl) {
+      deps.showToast('Putar sebuah lagu dulu agar bisa di-Cast ke Smart TV.');
+      return;
+    }
+    try {
+      const r = await fetch(await deps.apiUrl('/api/cast/connect'), {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          deviceId: device.id,
+          device,
+          streamUrl,
+          title: (track && track.title) || 'NESS Audio',
+          artist: (track && track.artist) || 'NESS',
+          cover: (track && (track.cover || track.thumbnail)) || '',
+          currentTime: (audio && Number.isFinite(audio.currentTime)) ? audio.currentTime : 0
+        })
+      });
+      const d = await r.json();
+      if (d && d.ok) {
+        devState.activeCast = d.activeCast || { device, protocol: device.protocol, track };
+        if (audio && !audio.paused) {
+          try { audio.muted = true; } catch (_) {}
+        }
+        updateTriggerBadge();
+        renderCastList();
+        deps.showToast(`Memutar di ${device.name}`);
+      } else {
+        deps.showToast((d && d.error) || `Gagal Cast ke ${device.name}`);
+      }
+    } catch (_) {
+      deps.showToast(`Gagal menghubungi ${device.name}`);
+    }
+  }
+
+  async function sendCastControl(action, value) {
+    if (!devState.activeCast && action !== 'stop') return;
+    try {
+      const r = await fetch(await deps.apiUrl('/api/cast/control'), {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ action, value })
+      });
+      const d = await r.json();
+      if (action === 'stop') {
+        devState.activeCast = null;
+        const audio = deps.getAudioEl();
+        if (audio) audio.muted = false;
+      } else if (d && d.activeCast) {
+        devState.activeCast = d.activeCast;
+      }
+      updateTriggerBadge();
+      renderCastList();
+    } catch (_) {}
+  }
+
+  function switchTab(tab) {
+    devState.tab = ['local', 'bluetooth', 'cast'].includes(tab) ? tab : 'local';
+    document.querySelectorAll('.bento-devices-tab[data-dev-tab]').forEach((b) => {
+      const isAct = b.dataset.devTab === devState.tab;
+      b.classList.toggle('active', isAct);
+      b.setAttribute('aria-selected', String(isAct));
+    });
+    ['local', 'bluetooth', 'cast'].forEach((k) => {
+      const pane = document.getElementById(`bento-dev-pane-${k}`);
+      if (pane) pane.classList.toggle('active', k === devState.tab);
+    });
+    if (devState.tab === 'local') refreshLocalOutputs().catch(() => {});
+    else if (devState.tab === 'bluetooth') refreshBluetoothPaired().catch(() => {});
+    else if (devState.tab === 'cast') discoverCastDevices().catch(() => {});
+  }
+
+  function setOpen(open) {
+    const next = Boolean(open);
+    devState.open = next;
+    const pop = document.getElementById('bento-devices-popover');
+    const trig = document.getElementById('bottom-btn-devices');
+    if (pop) {
+      pop.classList.toggle('is-open', next);
+      pop.setAttribute('aria-hidden', String(!next));
+    }
+    if (trig) {
+      trig.classList.toggle('is-active', next);
+      trig.setAttribute('aria-expanded', String(next));
+    }
+    if (next) {
+      switchTab(devState.tab);
+      if (!devState.btPaired.length && !devState.btBusy) {
+        refreshBluetoothPaired().catch(() => {});
+      }
+    }
+  }
+
+  function mount(options = {}) {
+    deps = Object.assign({}, deps, options);
+    let pop = document.getElementById('bento-devices-popover');
+    if (!pop) {
+      pop = document.createElement('section');
+      pop.id = 'bento-devices-popover';
+      pop.className = 'bento-devices-popover';
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', 'Hubungkan ke TV atau Perangkat Audio');
+      pop.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(pop);
+    }
+    pop.innerHTML = buildPopoverMarkup();
+
+    pop.querySelectorAll('.bento-devices-tab[data-dev-tab]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        switchTab(btn.dataset.devTab);
+      });
+    });
+
+    const refreshBtn = document.getElementById('bento-devices-refresh');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        refreshBtn.classList.add('is-spinning');
+        const job = devState.tab === 'bluetooth'
+          ? refreshBluetoothPaired()
+          : (devState.tab === 'cast' ? discoverCastDevices() : refreshLocalOutputs());
+        Promise.resolve(job).finally(() => setTimeout(() => refreshBtn.classList.remove('is-spinning'), 260));
+      });
+    }
+
+    const btScanBtn = document.getElementById('bento-bt-scan-btn');
+    if (btScanBtn) {
+      btScanBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        scanBluetoothNearby();
+      });
+    }
+
+    const castScanBtn = document.getElementById('bento-cast-scan-btn');
+    if (castScanBtn) {
+      castScanBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        discoverCastDevices();
+      });
+    }
+
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      navigator.mediaDevices.addEventListener('devicechange', () => refreshLocalOutputs().catch(() => {}));
+    }
+
+    // Auto-sync track switches & play/pause to an active Smart TV Cast session
+    const audioEl = deps.getAudioEl();
+    if (audioEl) {
+      let lastCastSrc = '';
+      audioEl.addEventListener('loadedmetadata', () => {
+        if (!devState.activeCast || !devState.activeCast.device) return;
+        const src = audioEl.currentSrc || audioEl.getAttribute('src') || '';
+        if (!src || src === lastCastSrc) return;
+        lastCastSrc = src;
+        castActiveTrackToDevice(devState.activeCast.device).catch(() => {});
+      });
+      audioEl.addEventListener('pause', () => {
+        if (devState.activeCast && devState.activeCast.state === 'playing') {
+          sendCastControl('pause').catch(() => {});
+        }
+      });
+      audioEl.addEventListener('play', () => {
+        if (devState.activeCast && devState.activeCast.state === 'paused') {
+          sendCastControl('play').catch(() => {});
+        }
+      });
+    }
+
+    refreshLocalOutputs().catch(() => {});
+    setTimeout(() => {
+      if (!devState.btPaired.length && !devState.btBusy) {
+        refreshBluetoothPaired().catch(() => {});
+      }
+    }, 1800);
+  }
+
+  window.NessDevices = {
+    mount,
+    setOpen,
+    toggle: () => setOpen(!devState.open),
+    switchTab,
+    refreshLocalOutputs,
+    refreshBluetoothPaired,
+    scanBluetoothNearby,
+    discoverCastDevices,
+    sendCastControl,
+    getState: () => ({
+      open: devState.open,
+      tab: devState.tab,
+      activeId: devState.activeOutputDeviceId,
+      activeLabel: devState.activeOutputLabel,
+      btPairedCount: devState.btPaired.length,
+      btNearbyCount: devState.btNearby.length,
+      castCount: devState.castDevices.length,
+      activeCast: devState.activeCast,
+      rowCount: document.querySelectorAll('#bento-devices-list .bento-device-row').length
+    })
+  };
+})();

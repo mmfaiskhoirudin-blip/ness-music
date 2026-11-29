@@ -1,0 +1,100 @@
+{
+  "name": "ness-music",
+  "private": true,
+  "version": "1.0.0",
+  "author": "NESS Music",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mmfaiskhoirudin-blip/ness-music.git"
+  },
+  "homepage": "https://github.com/mmfaiskhoirudin-blip/ness-music#readme",
+  "description": "NESS — Modern Liquid Glass Music Player & Studio Master Audio Engine.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "dev": "node web-server.js",
+    "start": "electron .",
+    "start:web": "node web-server.js",
+    "build": "node scripts/build-check.js",
+    "dist:win": "electron-builder --win",
+    "dist:dir": "electron-builder --dir",
+    "lint": "node scripts/build-check.js",
+    "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js",
+    "clean": "rm -rf dist"
+  },
+  "build": {
+    "appId": "io.github.ness.music",
+    "productName": "NESS",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mmfaiskhoirudin-blip",
+        "repo": "ness-music"
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "assets/icon.ico",
+      "assets/icon.png"
+    ],
+    "compression": "maximum",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "vendor/**/*",
+      "package.json",
+      "!src/storage.json",
+      "!docs/**",
+      "!scripts/**",
+      "!**/*.test.js",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "NESS-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NESS",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
+    }
+  },
+  "dependencies": {
+    "castv2-client": "^1.2.0",
+    "cfonts": "^3.3.1",
+    "discord-rpc": "^4.0.1",
+    "dotenv": "^17.2.3",
+    "electron-updater": "^6.8.9",
+    "express": "^4.21.2",
+    "multicast-dns": "^7.2.5",
+    "upnp-mediarenderer-client": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "electron": "^41.7.1",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
+}

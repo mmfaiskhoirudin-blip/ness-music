@@ -1,0 +1,51 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="n0jv1d_bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#051520"/>
+      <stop offset="52%" stop-color="#0F2942"/>
+      <stop offset="100%" stop-color="#101532"/>
+    </linearGradient>
+    <radialGradient id="n0jv1d_aura" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(272 232) rotate(135) scale(235)">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#22D3EE" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#051520" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="n0jv1d_orbit" x1="76" y1="340" x2="442" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="n0jv1d_star" x1="256" y1="88" x2="256" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#A5F3FC"/>
+    </linearGradient>
+    <filter id="n0jv1d_glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#n0jv1d_bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#n0jv1d_aura)"/>
+  <rect x="26.5" y="26.5" width="459" height="459" rx="113.5" stroke="rgba(255,255,255,0.20)" stroke-width="5"/>
+  
+  <!-- Mathematically smooth tilted orbital prism ring (back half behind star) -->
+  <g transform="rotate(-24 256 256)">
+    <path d="M 86 256 A 170 68 0 0 1 426 256"
+          stroke="url(#n0jv1d_orbit)" stroke-width="26" stroke-linecap="round" opacity="0.46" fill="none"/>
+  </g>
+  <!-- Primary 4-point Celestial Nova Star -->
+  <path filter="url(#n0jv1d_glow)" fill="url(#n0jv1d_star)"
+        d="M256 76 C268 188, 292 238, 382 256 C292 274, 268 324, 256 436 C244 324, 220 274, 130 256 C220 238, 244 188, 256 76 Z"/>
+  <!-- Front sweeping orbital prism arc (exact mirror arc in front of star) -->
+  <g transform="rotate(-24 256 256)">
+    <path filter="url(#n0jv1d_glow)" d="M 426 256 A 170 68 0 0 1 86 256"
+          stroke="url(#n0jv1d_orbit)" stroke-width="28" stroke-linecap="round" fill="none"/>
+  </g>
+  <!-- Companion Spark Star -->
+  <path fill="url(#n0jv1d_star)"
+        d="M148 296 C154 332, 164 348, 194 354 C164 360, 154 376, 148 412 C142 376, 132 360, 102 354 C132 348, 142 332, 148 296 Z"/>
+</svg>
