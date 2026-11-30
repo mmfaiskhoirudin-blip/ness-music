@@ -208,14 +208,18 @@ function extractArtistSegments(artist) {
   return Array.from(new Set(parts));
 }
 
+const LEGIT_LABEL_CHANNEL_RE = /\b(?:records|recordings|vevo|official|soundtrack|ost|entertainment|label|music\s*group|publishing|topics?|auto-generated)\b/i;
+const IMPOSTOR_CHANNEL_RE = /\b(?:type\s*beat|free\s*beat|beats?|karaoke|backing|tribute|cover|clips?|funks?|rushline|mashups?|lyrics?|lirik|terjemahan|instrumental)\b/i;
+
 function artistHasOverlap(reqArtist, candArtist, candTitle) {
   const segments = extractArtistSegments(reqArtist);
-  if (segments.length === 0) return { checked: false, matched: true, ratio: 1 };
+  if (segments.length === 0) return { checked: false, matched: true, channelMatched: true, ratio: 1 };
 
   const cArt = normalizeTokenText(candArtist);
+  const cArtCompact = cArt.replace(/\s+/g, '');
   const cTit = normalizeTokenText(candTitle);
   const cCombined = `${cArt} ${cTit}`.trim();
-  if (!cCombined) return { checked: true, matched: false, ratio: 0 };
+  if (!cCombined) return { checked: true, matched: false, channelMatched: false, ratio: 0 };
 
   const cCompact = cCombined.replace(/\s+/g, '');
 
@@ -227,22 +231,45 @@ function artistHasOverlap(reqArtist, candArtist, candTitle) {
     return haystack.includes(needle);
   };
 
-  for (const seg of segments) {
-    const segCompact = seg.replace(/\s+/g, '');
-    if (segCompact.length >= 2 && (hasWordBoundary(cCombined, seg) || (segCompact.length >= 6 && cCompact.includes(segCompact)))) {
-      return { checked: true, matched: true, ratio: 1 };
-    }
-    const tokens = seg.split(' ').filter((w) => !ARTIST_STOPWORDS.has(w) && (w.length >= 2 || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w)));
-    if (tokens.length > 0) {
-      const hits = tokens.filter((tok) => hasWordBoundary(cCombined, tok)).length;
-      if (hits === tokens.length) return { checked: true, matched: true, ratio: 1 };
-      // For multi-word names (e.g. "Rosa Walton" vs "Rosa"), require >= 50% and at least one distinctive 4+ char token
-      if (tokens.length >= 2 && hits >= Math.ceil(tokens.length * 0.5) && tokens.some((tok) => tok.length >= 4 && hasWordBoundary(cCombined, tok))) {
-        return { checked: true, matched: true, ratio: hits / tokens.length };
+  const matchIn = (haystack, haystackCompact) => {
+    if (!haystack) return { matched: false, ratio: 0 };
+    for (const seg of segments) {
+      const segCompact = seg.replace(/\s+/g, '');
+      if (segCompact.length >= 2 && (hasWordBoundary(haystack, seg) || (segCompact.length >= 6 && haystackCompact.includes(segCompact)))) {
+        return { matched: true, ratio: 1 };
+      }
+      const tokens = seg.split(' ').filter((w) => !ARTIST_STOPWORDS.has(w) && (w.length >= 2 || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w)));
+      if (tokens.length > 0) {
+        const hits = tokens.filter((tok) => hasWordBoundary(haystack, tok)).length;
+        if (hits === tokens.length) return { matched: true, ratio: 1 };
+        // For multi-word names (e.g. "Rosa Walton" vs "Rosa"), require >= 50% and at least one distinctive 4+ char token
+        if (tokens.length >= 2 && hits >= Math.ceil(tokens.length * 0.5) && tokens.some((tok) => tok.length >= 4 && hasWordBoundary(haystack, tok))) {
+          return { matched: true, ratio: hits / tokens.length };
+        }
       }
     }
+    return { matched: false, ratio: 0 };
+  };
+
+  const channelRes = cArt ? matchIn(cArt, cArtCompact) : { matched: false, ratio: 0 };
+  if (channelRes.matched) {
+    return { checked: true, matched: true, channelMatched: true, ratio: channelRes.ratio };
   }
-  return { checked: true, matched: false, ratio: 0 };
+
+  const combinedRes = matchIn(cCombined, cCompact);
+  if (!cArt) {
+    return { checked: true, matched: combinedRes.matched, channelMatched: false, ratio: combinedRes.ratio };
+  }
+
+  // When uploader/channel has ZERO overlap with the requested artist (e.g. "ASTIYAN" uploading "My Chemical Romance Helena"),
+  // only allow title-echo matching for genuine record labels, official/VEVO/OST channels (e.g. "Lakeshore Records").
+  const rawCandArt = foldText(String(candArtist || ''));
+  const isLegitLabel = LEGIT_LABEL_CHANNEL_RE.test(rawCandArt) && !IMPOSTOR_CHANNEL_RE.test(rawCandArt);
+  if (isLegitLabel && combinedRes.matched) {
+    return { checked: true, matched: true, channelMatched: false, isLabelChannel: true, ratio: combinedRes.ratio };
+  }
+
+  return { checked: true, matched: false, channelMatched: false, ratio: 0 };
 }
 
 function titleCoreOverlapRatio(reqTitle, candTitle, candArtist = '') {
@@ -295,8 +322,30 @@ function verifyCandidateMatchesTarget({
     return { ok: false, reason: 'artist_mismatch', coreRatio };
   }
 
-  // 3. Edition / version keyword guard (City Pop, Acoustic, Piano, Lofi, Orchestra, Metal, Jazz)
-  const editionWords = ['city pop', 'acoustic', 'piano', 'lofi', 'lo fi', 'orchestra', 'orchestral', 'epic version', 'metal', 'jazz', 'eurobeat', 'phonk', 'drill', 'synthwave'];
+  // 3. Producer beats, AI covers, keyboard/instrument covers, & unrequested speed/muffled edits guard
+  const rawReqAll = foldText(`${reqTitle} ${reqArtist}`);
+  const rawCandAll = foldText(`${candTitle} ${candArtist}`);
+  const rawCandArt = foldText(candArtist);
+  const rawReqArt = foldText(reqArtist);
+
+  if (/\b(?:type\s*beat|free\s*beat|beats\s*by|prod\.?\s*by)\b/i.test(rawCandAll) && !/\b(?:type\s*beat|free\s*beat|beats\s*by|prod\.?\s*by)\b/i.test(rawReqAll)) {
+    return { ok: false, reason: 'unwanted_producer_beat' };
+  }
+  if (/\bbeats\b/i.test(rawCandArt) && !/\bbeats?\b/i.test(rawReqArt) && !/\bbeats\b/i.test(rawReqAll)) {
+    return { ok: false, reason: 'unwanted_producer_beat' };
+  }
+  if ((/\((?:fast|slow)\)|\[(?:fast|slow)\]|\bfast\s+version\b/i).test(rawCandAll) && !(/\((?:fast|slow)\)|\[(?:fast|slow)\]|\bfast\s+version\b/i).test(rawReqAll)) {
+    return { ok: false, reason: 'unwanted_speed_variant' };
+  }
+
+  const editionWords = [
+    'city pop', 'acoustic', 'piano', 'lofi', 'lo fi', 'orchestra', 'orchestral', 'epic version',
+    'metal', 'jazz', 'eurobeat', 'phonk', 'drill', 'synthwave',
+    'ai cover', 'suno', 'udio', 'korg', 'pa800', 'pa700', 'pa600', 'yamaha psr', 'organ tunggal',
+    'backing version', 'backing track', 'karaoke version', 'minus one',
+    'drum cover', 'guitar cover', 'piano cover', 'bass cover', 'violin cover', 'fingerstyle',
+    'muffed', 'muffled', 'bassboosted', 'bass boosted', 'pitched', 'instrumental'
+  ];
   const normReq = normalizeTokenText(`${reqTitle} ${reqArtist}`);
   const normCand = normalizeTokenText(`${candTitle} ${candArtist}`);
   for (const ed of editionWords) {
@@ -305,7 +354,7 @@ function verifyCandidateMatchesTarget({
     if (inCand && !inReq) {
       return { ok: false, reason: `unwanted_edition_${ed.replace(/\s+/g, '_')}` };
     }
-    if (inReq && !inCand) {
+    if (inReq && !inCand && ed !== 'instrumental' && ed !== 'backing version') {
       return { ok: false, reason: `missing_edition_${ed.replace(/\s+/g, '_')}` };
     }
   }
@@ -365,12 +414,17 @@ function purgeMismatchedMetadataEntries(trackMetadataIndex, cacheDir, isBadTitle
     const reqArtist = meta.artist || '';
     const candTitle = sm.title || '';
     const candArtist = sm.artist || '';
-    const isGenericArtist = GENERIC_ARTISTS.has(normalizeTokenText(reqArtist)) && Boolean(candArtist);
+    const isGenericArtistReq = GENERIC_ARTISTS.has(normalizeTokenText(reqArtist)) && Boolean(candArtist);
+    const isGenericSuspicious = isGenericArtistReq && (
+      /^trk_/i.test(id) ||
+      IMPOSTOR_CHANNEL_RE.test(foldText(`${candArtist} ${candTitle}`)) ||
+      GENERIC_ARTISTS.has(normalizeTokenText(candArtist))
+    );
     const check = (reqTitle && candTitle)
       ? verifyCandidateMatchesTarget({ candTitle, candArtist, reqTitle, reqArtist, isBadTitleFn })
       : { ok: true };
 
-    if (!check.ok || (isGenericArtist && /^trk_/i.test(id))) {
+    if (!check.ok || isGenericSuspicious) {
       idsToDeleteFiles.add(id);
       if (sm.id) idsToDeleteFiles.add(String(sm.id));
       delete trackMetadataIndex[id];

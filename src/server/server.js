@@ -1764,7 +1764,11 @@ function isBadFallbackCandidateTitle(candTitle, targetTitle = '', targetArtist =
     /\b\d+\s*(?:hours?|hrs?)\b/i,
     /\b(?:compilation|megamix|full\s*album)\b/i,
     /\b(?:snippet|teaser|leaked\s+snippet)\b/i,
-    /\b(?:as\s+performed\s+by|performed\s+by|made\s+famous\s+by|originally\s+performed\s+by|in\s+the\s+style\s+of|tribute\s+to|karaoke\s+version|backing\s+track)\b/i
+    /\b(?:as\s+performed\s+by|performed\s+by|made\s+famous\s+by|originally\s+performed\s+by|in\s+the\s+style\s+of|tribute\s+to|karaoke\s+version|backing\s+track|backing\s+version|minus\s+one)\b/i,
+    /\b(?:type\s*beat|free\s*beat|beats\s*by|prod\.?\s*by|ai\s*cover|suno|udio|korg|pa800|pa700|pa600|yamaha\s*psr|organ\s*tunggal)\b/i,
+    /\b(?:guitar|piano|drum|bass|violin|ukulele|flute|sax(?:ophone)?)\s+cover\b/i,
+    /\b(?:fingerstyle|muffed|muffled|bass\s*boosted|bassboosted|sped\s*up\s*\+\s*pitched)\b/i,
+    /\((?:fast|slow)\)|\[(?:fast|slow)\]|\bfast\s+version\b/i
   ];
   for (const re of hardGarbage) {
     if (re.test(c) && !re.test(t)) return true;
@@ -5546,10 +5550,12 @@ function scoreImportedCandidate(targetTitle, targetArtist, targetDur, cand) {
 
   const artOverlap = streamMatcher.artistHasOverlap(targetArtist, cand.artist, cand.title);
   if (artOverlap.checked) {
-    if (cArtist === tArtist || cArtist.includes(tArtist) || tArtist.includes(cArtist)) {
-      score += 52;
+    if (artOverlap.channelMatched && (cArtist === tArtist || cArtist.includes(tArtist) || tArtist.includes(cArtist))) {
+      score += 68;
+    } else if (artOverlap.channelMatched) {
+      score += Math.round(52 * artOverlap.ratio);
     } else if (artOverlap.matched && !isUnwantedKaraoke) {
-      score += Math.round(38 * artOverlap.ratio);
+      score += Math.round(28 * artOverlap.ratio);
     } else {
       score -= 135;
     }
@@ -5635,6 +5641,40 @@ function makeCleanSearchQuery(artist, title) {
 }
 
 const canonicalDurationCache = new Map();
+async function resolveCanonicalArtistForGenericTrack(title, duration = 0) {
+  if (!title) return '';
+  try {
+    const cleanT = String(title).replace(/\s*[\(\[][^)\]]*[\)\]]/g, ' ').trim() || String(title).trim();
+    const res = await httpGetJson(`https://api.deezer.com/search/track?q=${encodeURIComponent(cleanT)}&limit=8`, 1800);
+    const list = Array.isArray(res?.data) ? res.data : [];
+    const targetDur = (Number(duration) > 25 && Math.round(Number(duration)) !== 228) ? Number(duration) : 0;
+    let bestArtist = '';
+    let bestScore = -999;
+    for (const item of list) {
+      const cArt = item?.artist?.name ? String(item.artist.name).trim() : '';
+      const cTit = item?.title ? String(item.title).trim() : '';
+      if (!cArt || !cTit || streamMatcher.isGenericArtist(cArt)) continue;
+      if (isBadFallbackCandidateTitle(`${cTit} ${cArt}`, title, '')) continue;
+      const coreRatio = streamMatcher.titleCoreOverlapRatio(title, cTit, '');
+      if (coreRatio < 0.6) continue;
+      let sc = coreRatio * 60;
+      if (targetDur > 0 && Number(item.duration) > 20) {
+        const diff = Math.abs(targetDur - Number(item.duration));
+        if (diff <= 6) sc += 30;
+        else if (diff <= 25) sc += 12;
+        else if (diff > 55) sc -= 50;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestArtist = cArt;
+      }
+    }
+    return bestScore >= 35 ? bestArtist : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 async function fetchCanonicalCatalogDuration(title, artist) {
   if (!title || streamMatcher.isGenericArtist(artist)) return 0;
   const key = `${streamMatcher.normalizeTokenText(artist)}::${streamMatcher.normalizeTokenText(title)}`;
@@ -5730,6 +5770,11 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
       const trackSlug = slugMatch[1];
       title = trackSlug.replace(/[-_]+/g, ' ').trim();
     }
+  }
+
+  if (!hasExplicitSource && streamMatcher.isGenericArtist(artist) && title) {
+    const resolvedArt = await resolveCanonicalArtistForGenericTrack(title, duration);
+    if (resolvedArt) artist = resolvedArt;
   }
 
   // Neutralize legacy Spotify-import dummy placeholder duration (228s on 85%+ of old imported tracks)

@@ -1290,6 +1290,9 @@ window.HomeCache = HomeCache;
         : `${userNick} • ${state.favorites.length} songs${totalDurStr}`;
     }
     if (el.favoritesTracksList) renderTracks(el.favoritesTracksList, filtered, 'favorites');
+    if (typeof window.syncCollectionPlaybackUI === 'function') {
+      try { window.syncCollectionPlaybackUI(); } catch (_) {}
+    }
     setTimeout(() => loadFavoritesRecommendations(false), 150);
   }
 
@@ -1504,6 +1507,12 @@ window.HomeCache = HomeCache;
   var btnPlayFavorites = document.getElementById('btn-play-favorites');
   if (btnPlayFavorites) {
     btnPlayFavorites.addEventListener('click', () => {
+      const ctx = state.activePlaybackContext;
+      if (ctx && ctx.type === 'favorites' && state.currentTrack) {
+        if (typeof window.togglePlayPause === 'function') window.togglePlayPause();
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+        return;
+      }
       if (!state.favorites || !state.favorites.length) return;
       const list = sortTracksFor('favorites', state.favorites);
       state.isRadioQueue = false;
@@ -1512,12 +1521,29 @@ window.HomeCache = HomeCache;
       const startIdx = (state.isShuffle && list.length > 1) ? Math.floor(Math.random() * list.length) : 0;
       playTrack(list[startIdx], list, startIdx, 'favorites');
       if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
+      if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
     });
   }
 
   var btnShuffleFavorites = document.getElementById('btn-shuffle-favorites');
   if (btnShuffleFavorites) {
     btnShuffleFavorites.addEventListener('click', () => {
+      const ctx = state.activePlaybackContext;
+      const isCurrentContext = Boolean(ctx && ctx.type === 'favorites' && state.currentTrack);
+      if (!isCurrentContext && state.favorites && state.favorites.length > 0) {
+        if (typeof window.setQueueShuffleMode === 'function') window.setQueueShuffleMode(true);
+        else { state.isShuffle = true; localStorage.setItem('riff_shuffle', '1'); }
+        const list = sortTracksFor('favorites', state.favorites);
+        state.isRadioQueue = false;
+        state.queueHistory = [];
+        state.queueSourceLabel = 'Lagu Favorit';
+        const startIdx = list.length > 1 ? Math.floor(Math.random() * list.length) : 0;
+        playTrack(list[startIdx], list, startIdx, 'favorites');
+        if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+        showToast('Memutar Lagu Favorit secara acak', 'info');
+        return;
+      }
       const nextShuffle = !state.isShuffle;
       if (typeof window.setQueueShuffleMode === 'function') {
         window.setQueueShuffleMode(nextShuffle);
@@ -1527,6 +1553,7 @@ window.HomeCache = HomeCache;
         if (el.btnShuffle) el.btnShuffle.classList.toggle('active', nextShuffle);
         if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
       }
+      if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
       showToast(nextShuffle ? 'Mode Acak aktif' : 'Mode Urut aktif', 'info');
     });
   }
@@ -3161,6 +3188,9 @@ window.HomeCache = HomeCache;
     renderPlaylistsList();
     loadPlaylistRecommendations(pl, false);
     refreshOverflowFades();
+    if (typeof window.syncCollectionPlaybackUI === 'function') {
+      try { window.syncCollectionPlaybackUI(); } catch (_) {}
+    }
   }
 
   var btnRefreshPlaylistRecs = document.getElementById('btn-refresh-playlist-recs');
@@ -4809,6 +4839,26 @@ window.HomeCache = HomeCache;
   var btnPlayPlaylistShuffle = document.getElementById('btn-play-playlist-shuffle');
   if (btnPlayPlaylistShuffle) {
     btnPlayPlaylistShuffle.addEventListener('click', () => {
+      const pl = (state.playlists || []).find(p => p.id === state.currentPlaylistId);
+      const ctx = state.activePlaybackContext;
+      const isCurrentContext = Boolean(ctx && ctx.type === 'playlist' && String(ctx.id) === String(state.currentPlaylistId) && state.currentTrack);
+      if (!isCurrentContext && pl && pl.tracks?.length) {
+        if (typeof window.setQueueShuffleMode === 'function') window.setQueueShuffleMode(true);
+        else { state.isShuffle = true; localStorage.setItem('riff_shuffle', '1'); }
+        const list = sortTracksFor('playlist', pl.tracks, pl.id);
+        state.isRadioQueue = false;
+        state.queueHistory = [];
+        state.activePlaylistName = pl.name || '';
+        state.queueSourceLabel = pl.name ? `Playlist · ${pl.name}` : 'Playlist';
+        const startIdx = list.length > 1 ? Math.floor(Math.random() * list.length) : 0;
+        playTrack(list[startIdx], list, startIdx, 'playlist');
+        if (typeof window.syncNessTransportModes === 'function') {
+          try { window.syncNessTransportModes(); } catch (_) {}
+        }
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+        showToast(`Memutar "${pl.name || 'Playlist'}" secara acak`, 'info');
+        return;
+      }
       const nextShuffle = !state.isShuffle;
       if (typeof window.setQueueShuffleMode === 'function') {
         window.setQueueShuffleMode(nextShuffle);
@@ -4818,6 +4868,7 @@ window.HomeCache = HomeCache;
         if (el.btnShuffle) el.btnShuffle.classList.toggle('active', nextShuffle);
         if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
       }
+      if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
       showToast(nextShuffle ? 'Mode Acak aktif' : 'Mode Urut aktif', 'info');
     });
   }
@@ -4827,6 +4878,12 @@ window.HomeCache = HomeCache;
     btnPlayPlaylist.addEventListener('click', () => {
       const pl = (state.playlists || []).find(p => p.id === state.currentPlaylistId);
       if (!pl || !pl.tracks?.length) return;
+      const ctx = state.activePlaybackContext;
+      if (ctx && ctx.type === 'playlist' && String(ctx.id) === String(state.currentPlaylistId) && state.currentTrack) {
+        if (typeof window.togglePlayPause === 'function') window.togglePlayPause();
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+        return;
+      }
       const list = sortTracksFor('playlist', pl.tracks, pl.id);
       state.isRadioQueue = false;
       state.queueHistory = [];
@@ -4837,6 +4894,7 @@ window.HomeCache = HomeCache;
       if (typeof window.syncNessTransportModes === 'function') {
         try { window.syncNessTransportModes(); } catch (_) {}
       }
+      if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
     });
   }
 

@@ -574,6 +574,8 @@ function runGUI() {
   let islandPinnedAlways = false;
   let islandPassthroughMode = false;
   let islandIsPlaying = false;
+  let islandSessionActive = false;
+  let islandTransitionUntil = 0;
   let islandSuppressedUntilFocus = false;
   let islandLastState = null;
   let islandHitRect = null;
@@ -848,7 +850,11 @@ function runGUI() {
       !mainWindow.isMinimized() &&
       mainWindow.isFocused()
     );
-    const shouldShowOs = islandPinnedAlways || (!islandSuppressedUntilFocus && !mainFocused && islandIsPlaying);
+    const shouldShowOs = islandPinnedAlways || (
+      !islandSuppressedUntilFocus &&
+      !mainFocused &&
+      (islandIsPlaying || islandSessionActive || islandHoverState || Date.now() < islandTransitionUntil)
+    );
     if (shouldShowOs) {
       const win = ensureOsIslandWindow();
       if (win && !win.isDestroyed()) {
@@ -878,8 +884,11 @@ function runGUI() {
   ipcMain.on('island-update', (_e, payload) => {
     islandLastState = payload || null;
     const nextPlaying = Boolean(payload && payload.isPlaying);
+    const nextSession = Boolean(payload && (payload.isSessionActive || nextPlaying));
     const playingChanged = nextPlaying !== islandIsPlaying;
+    const sessionChanged = nextSession !== islandSessionActive;
     islandIsPlaying = nextPlaying;
+    islandSessionActive = nextSession;
     if (payload && Number.isFinite(Number(payload.widthPx)) && Number(payload.widthPx) >= 200) {
       const nextW = Math.round(Math.min(460, Math.max(210, Number(payload.widthPx))));
       if (Math.abs(nextW - islandCompactWidthPx) > 2) {
@@ -892,9 +901,9 @@ function runGUI() {
     if (islandWindow && !islandWindow.isDestroyed() && islandLastState) {
       safeSend(islandWindow, 'island-state', islandLastState);
     }
-    if (playingChanged) {
+    if (playingChanged || sessionChanged) {
       syncOsIslandVisibility();
-      updateWindowsThumbar(nextPlaying);
+      if (playingChanged) updateWindowsThumbar(nextPlaying);
     }
   });
 
@@ -959,6 +968,9 @@ function runGUI() {
         mainWindow.focus();
       }
       return;
+    }
+    if (cmd.action === 'next' || cmd.action === 'prev' || cmd.action === 'seek' || cmd.action === 'toggle-play') {
+      islandTransitionUntil = Date.now() + 6000;
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       safeSend(mainWindow, 'island-command', cmd);

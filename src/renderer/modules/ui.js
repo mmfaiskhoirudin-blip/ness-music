@@ -3701,6 +3701,9 @@ function updateNavIndicator(animate) {
       });
       setPlayPauseState(actuallyPlaying, true);
     }
+    if (typeof window.syncCollectionPlaybackUI === 'function') {
+      try { window.syncCollectionPlaybackUI(); } catch (_) {}
+    }
   }
 
   setPlayPauseState(false, false);
@@ -6525,7 +6528,10 @@ function bindCoverHoldZoom(wrapEl) {
     if (typeof ensureAboutSupportDOM === 'function') ensureAboutSupportDOM();
     if (typeof updateAboutSupportLottieState === 'function') updateAboutSupportLottieState(cat === 'about');
     if (cat === 'about' && typeof initAboutSupportLottie === 'function') initAboutSupportLottie();
-    document.querySelectorAll('#view-settings .setting-item.hidden').forEach(i => i.classList.remove('hidden'));
+    if ((settingsSearchInput && settingsSearchInput.value.trim()) || viewSettings._hadSearchHidden) {
+      document.querySelectorAll('#view-settings .setting-item.hidden').forEach(i => i.classList.remove('hidden'));
+      viewSettings._hadSearchHidden = false;
+    }
     document.querySelectorAll('#view-settings .settings-section').forEach(s => {
       s.style.display = '';
       s.classList.toggle('cat-hidden', s.dataset.cat !== cat);

@@ -908,6 +908,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
 
 
   async function playTrack(track, queueList = null, startIndex = -1, context = null) {
+    state.trackSwitchUntil = Date.now() + 6000;
     if (track) {
       track._retryCount = 0;
       track._gaveUp = false;
@@ -1063,6 +1064,19 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     saveLastPlaybackState();
     emitPluginEvent('trackchange', track);
     if (context !== null) state.currentTrackContext = context;
+    if (context === 'playlist') {
+      state.activePlaybackContext = { type: 'playlist', id: String(state.currentPlaylistId || ''), name: state.activePlaylistName || '' };
+    } else if (context === 'album') {
+      const albId = String(state.currentAlbumId || (state.currentAlbum && (state.currentAlbum.id || `${state.currentAlbum.artist || ''}::${state.currentAlbum.title || ''}`)) || '');
+      state.activePlaybackContext = { type: 'album', id: albId, name: (state.currentAlbum && state.currentAlbum.title) || '' };
+    } else if (context === 'favorites') {
+      state.activePlaybackContext = { type: 'favorites', id: 'favorites', name: 'Lagu Favorit' };
+    } else if (context !== null && context !== 'queue') {
+      state.activePlaybackContext = { type: String(context), id: '', name: '' };
+    }
+    if (typeof window.syncCollectionPlaybackUI === 'function') {
+      try { window.syncCollectionPlaybackUI(); } catch (_) {}
+    }
     if (startIndex !== -1) state.currentTrackIndexInContext = startIndex;
     else if (state.queueIndex >= 0) state.currentTrackIndexInContext = state.queueIndex;
     if (typeof updateTopMomentPin === 'function') updateTopMomentPin();
@@ -2107,6 +2121,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   async function playNext() {
     if (_isSkippingNext) return;
     if (syncState && syncState.active) return;
+    state.trackSwitchUntil = Date.now() + 6000;
     if (!Array.isArray(state.queue) || state.queue.length === 0) {
       if (typeof window.nessGetAutoplayFallback === 'function') {
         const fb = window.nessGetAutoplayFallback(state.currentTrack);
@@ -2216,6 +2231,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
 
   function playPrev() {
     if (syncState && syncState.active) return;
+    state.trackSwitchUntil = Date.now() + 6000;
     if (el.nativeAudio && el.nativeAudio.currentTime > 3) {
       el.nativeAudio.currentTime = 0;
       return;

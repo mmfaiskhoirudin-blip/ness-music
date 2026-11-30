@@ -592,6 +592,7 @@
     const runId = ++currentAlbumRunId;
 
     state.currentAlbum = album;
+    state.currentAlbumId = String(album.id || `${album.artist || ''}::${album.title || ''}`);
     currentAlbumForFeedback = album;
     state.previousView = state.currentView;
     switchView('album');
@@ -695,14 +696,24 @@
     if (btnPlayAlbum) {
       btnPlayAlbum.onclick = (e) => {
         if (e) e.stopPropagation();
+        const curAlbId = String(state.currentAlbumId || album.id || `${album.artist || ''}::${album.title || ''}`);
+        const ctx = state.activePlaybackContext;
+        if (ctx && ctx.type === 'album' && String(ctx.id) === curAlbId && state.currentTrack) {
+          if (typeof window.togglePlayPause === 'function') window.togglePlayPause();
+          if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+          return;
+        }
         const list = album._tracks || [];
         if (!list.length) return;
+        state.currentAlbum = album;
+        state.currentAlbumId = curAlbId;
         state.isRadioQueue = false;
         state.queueHistory = [];
         state.queueSourceLabel = album.title ? `Album · ${album.title}` : 'Album';
         const startIdx = (state.isShuffle && list.length > 1) ? Math.floor(Math.random() * list.length) : 0;
         playTrack(list[startIdx], list, startIdx, 'album');
         if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
       };
     }
 
@@ -713,6 +724,25 @@
       btnShuffleAlbum.title = state.isShuffle ? 'Mode Acak aktif (klik untuk Urut)' : 'Mode Urut (klik untuk Acak)';
       btnShuffleAlbum.onclick = (e) => {
         if (e) e.stopPropagation();
+        const curAlbId = String(state.currentAlbumId || album.id || `${album.artist || ''}::${album.title || ''}`);
+        const ctx = state.activePlaybackContext;
+        const list = album._tracks || [];
+        const isCurrentContext = Boolean(ctx && ctx.type === 'album' && String(ctx.id) === curAlbId && state.currentTrack);
+        if (!isCurrentContext && list.length > 0) {
+          if (typeof window.setQueueShuffleMode === 'function') window.setQueueShuffleMode(true);
+          else { state.isShuffle = true; localStorage.setItem('riff_shuffle', '1'); }
+          state.currentAlbum = album;
+          state.currentAlbumId = curAlbId;
+          state.isRadioQueue = false;
+          state.queueHistory = [];
+          state.queueSourceLabel = album.title ? `Album · ${album.title}` : 'Album';
+          const startIdx = list.length > 1 ? Math.floor(Math.random() * list.length) : 0;
+          playTrack(list[startIdx], list, startIdx, 'album');
+          if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
+          if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
+          showToast('Memutar album secara acak', 'info');
+          return;
+        }
         const nextShuffle = !state.isShuffle;
         if (typeof window.setQueueShuffleMode === 'function') {
           window.setQueueShuffleMode(nextShuffle);
@@ -722,8 +752,12 @@
           if (el.btnShuffle) el.btnShuffle.classList.toggle('active', nextShuffle);
           if (typeof window.syncNessTransportModes === 'function') window.syncNessTransportModes();
         }
+        if (typeof window.syncCollectionPlaybackUI === 'function') window.syncCollectionPlaybackUI();
         showToast(nextShuffle ? 'Mode Acak aktif' : 'Mode Urut aktif', 'info');
       };
+    }
+    if (typeof window.syncCollectionPlaybackUI === 'function') {
+      try { window.syncCollectionPlaybackUI(); } catch (_) {}
     }
 
     const handleAlbumMore = (e) => {

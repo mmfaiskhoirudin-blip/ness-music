@@ -186,3 +186,80 @@ test('streamMatcher neutralizes dummy 228s duration, blocks unverified trk_* cac
   });
   assert.equal(falseSubstr.ok, false);
 });
+
+test('verifyCandidateMatchesTarget blocks third-party impostors, producer beats, keyboard/backing covers, and keeps legit songs', () => {
+  // Real bugs reported: ASTIYAN uploading "My Chemical Romance Helena", Renzo Mongrut uploading "Tame Impala - Let It Happen"
+  const astiyanCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'My Chemical Romance Helena',
+    candArtist: 'ASTIYAN',
+    candDuration: 128,
+    reqTitle: 'Helena',
+    reqArtist: 'My Chemical Romance',
+    reqDuration: 204
+  });
+  assert.equal(astiyanCheck.ok, false);
+
+  const renzoCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Tame Impala - Let It Happen',
+    candArtist: 'Renzo Mongrut',
+    candDuration: 467,
+    reqTitle: 'Let It Happen',
+    reqArtist: 'Tame Impala',
+    reqDuration: 467
+  });
+  assert.equal(renzoCheck.ok, false);
+
+  // Producer beats channel for Vacation
+  const sakiyoCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Vacation',
+    candArtist: 'SAKIYO Beats',
+    candDuration: 143,
+    reqTitle: 'Vacation',
+    reqArtist: 'Various Artists',
+    reqDuration: 143
+  });
+  assert.equal(sakiyoCheck.ok, false);
+  assert.equal(sakiyoCheck.reason, 'unwanted_producer_beat');
+
+  // Keyboard cover & backing version
+  const korgCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Koplo gala-gala korg Pa800',
+    candArtist: 'Rudi iswandi',
+    candDuration: 210,
+    reqTitle: 'Gala Gala',
+    reqArtist: 'Rere Amora',
+    reqDuration: 0
+  });
+  assert.equal(korgCheck.ok, false);
+
+  const backingCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Godzilla (made popular by Eminem ft. JuiceWRLD) [backing version]',
+    candArtist: 'Party Tyme',
+    candDuration: 210,
+    reqTitle: 'Godzilla',
+    reqArtist: 'Eminem',
+    reqDuration: 210
+  });
+  assert.equal(backingCheck.ok, false);
+
+  // Legitimate tracks containing "Beat" or soundtrack labels MUST still pass!
+  const bieberCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Beauty And A Beat',
+    candArtist: 'Justin Bieber',
+    candDuration: 228,
+    reqTitle: 'Beauty And A Beat (feat. Nicki Minaj)',
+    reqArtist: 'Justin Bieber',
+    reqDuration: 228
+  });
+  assert.equal(bieberCheck.ok, true);
+
+  const djLaBeatCheck = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'SENTA PRA BANDIDÃO Vs SÓ SOLDADO PERIGOSO (Slowed)',
+    candArtist: 'DJ LA BEAT',
+    candDuration: 140,
+    reqTitle: 'SENTA PRA BANDIDÃO Vs SÓ SOLDADO PERIGOSO (Slowed)',
+    reqArtist: 'DJ LA Beat',
+    reqDuration: 140
+  });
+  assert.equal(djLaBeatCheck.ok, true);
+});

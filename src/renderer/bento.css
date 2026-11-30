@@ -3444,13 +3444,13 @@ body.ness-scrolling .bento-clock-digits {
   border-radius: 999px;
   background: linear-gradient(
     156deg,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(255, 255, 255, 0.025) 38%,
-    rgba(8, 12, 24, 0.09) 72%,
-    rgba(255, 255, 255, 0.09) 100%
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 38%,
+    rgba(12, 16, 30, 0.10) 72%,
+    rgba(255, 255, 255, 0.11) 100%
   );
-  backdrop-filter: blur(8px) saturate(195%) contrast(1.08) brightness(1.06);
-  -webkit-backdrop-filter: blur(8px) saturate(195%) contrast(1.08) brightness(1.06);
+  backdrop-filter: blur(10px) saturate(195%) contrast(1.08) brightness(1.08);
+  -webkit-backdrop-filter: blur(10px) saturate(195%) contrast(1.08) brightness(1.08);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
@@ -3618,10 +3618,10 @@ body.ness-scrolling .bento-clock-digits {
   --di-prism-boost: 0.44;
   background: linear-gradient(
     156deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.03) 38%,
-    rgba(8, 12, 24, 0.14) 74%,
-    rgba(255, 255, 255, 0.10) 100%
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 38%,
+    rgba(12, 16, 30, 0.14) 74%,
+    rgba(255, 255, 255, 0.12) 100%
   );
   border-color: rgba(255, 255, 255, 0.30);
   box-shadow:
@@ -4460,9 +4460,9 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background: rgba(8, 6, 14, 0.64);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(8, 6, 16, 0.62);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4479,9 +4479,10 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   width: min(1080px, calc(100vw - 32px));
   height: min(740px, calc(100vh - 44px));
   border-radius: 28px;
-  background: linear-gradient(148deg, rgba(255, 255, 255, 0.20) 0%, rgba(28, 16, 46, 0.56) 36%, rgba(12, 8, 22, 0.78) 100%);
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.08);
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.08);
+  background: linear-gradient(148deg, rgba(42, 30, 68, 0.90) 0%, rgba(18, 13, 32, 0.94) 46%, rgba(12, 9, 22, 0.97) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  contain: layout paint;
   border: 1.5px solid rgba(255, 255, 255, 0.32);
   box-shadow:
     inset 0 2px 4px rgba(255, 255, 255, 0.58),
@@ -7091,18 +7092,155 @@ body.bento-mode.bento-light-mode .bento-win-btn.is-close:hover {
   padding-top: 34px;
 }
 
-/* Active Spotify-style Shuffle toggle highlight on Album / Playlist / Favorites headers */
-#btn-shuffle-album.is-active,
-#btn-shuffle-album.active,
-#btn-play-playlist-shuffle.is-active,
-#btn-play-playlist-shuffle.active,
-#btn-shuffle-favorites.is-active,
-#btn-shuffle-favorites.active {
-  color: var(--g4, #FDE047) !important;
-  background: rgba(253, 224, 71, 0.16) !important;
-  border: 1px solid rgba(253, 224, 71, 0.48) !important;
-  box-shadow: 0 0 14px rgba(253, 224, 71, 0.24) !important;
+/* Spotify-Style Hero Play/Pause Circle & Context-Synced Shuffle Toggle */
+#view-native-detail #view-playlist-detail #btn-play-playlist,
+#view-native-detail #view-album #btn-play-album,
+#view-native-detail #view-favorites #btn-play-favorites {
+  width: 50px !important;
+  height: 50px !important;
+  min-width: 50px !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #0b0914 !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease, box-shadow 180ms ease !important;
 }
+
+#view-native-detail #view-playlist-detail #btn-play-playlist:hover,
+#view-native-detail #view-album #btn-play-album:hover,
+#view-native-detail #view-favorites #btn-play-favorites:hover {
+  transform: scale(1.06) !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+}
+
+#view-native-detail #view-playlist-detail #btn-play-playlist.is-playing-context,
+#view-native-detail #view-album #btn-play-album.is-playing-context,
+#view-native-detail #view-favorites #btn-play-favorites.is-playing-context {
+  background: #1ed760 !important;
+  color: #07130b !important;
+  border-color: #3be477 !important;
+  box-shadow: 0 0 22px rgba(30, 215, 96, 0.42), 0 8px 22px rgba(0, 0, 0, 0.32) !important;
+}
+
+#view-native-detail #view-playlist-detail #btn-play-playlist svg,
+#view-native-detail #view-album #btn-play-album svg,
+#view-native-detail #view-favorites #btn-play-favorites svg {
+  width: 22px !important;
+  height: 22px !important;
+  transform: none !important;
+  fill: currentColor !important;
+}
+
+#view-native-detail #btn-shuffle-album,
+#view-native-detail #btn-play-playlist-shuffle,
+#view-native-detail #btn-shuffle-favorites {
+  position: relative !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease, box-shadow 160ms ease !important;
+}
+
+#view-native-detail #btn-shuffle-album.is-active,
+#view-native-detail #btn-shuffle-album.active,
+#view-native-detail #btn-play-playlist-shuffle.is-active,
+#view-native-detail #btn-play-playlist-shuffle.active,
+#view-native-detail #btn-shuffle-favorites.is-active,
+#view-native-detail #btn-shuffle-favorites.active {
+  color: #1ed760 !important;
+  background: rgba(30, 215, 96, 0.16) !important;
+  border: 1px solid rgba(30, 215, 96, 0.55) !important;
+  box-shadow: 0 0 16px rgba(30, 215, 96, 0.28) !important;
+  opacity: 1 !important;
+}
+
+#view-native-detail #btn-shuffle-album.is-active::after,
+#view-native-detail #btn-play-playlist-shuffle.is-active::after,
+#view-native-detail #btn-shuffle-favorites.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1ed760;
+}
+
+.bento-media-card.is-playing-playlist,
+.playlist-item.is-playing-playlist {
+  border-color: rgba(30, 215, 96, 0.56) !important;
+  box-shadow: 0 0 0 1px rgba(30, 215, 96, 0.34), 0 14px 30px rgba(0, 0, 0, 0.28) !important;
+}
+
+.bento-media-card.is-paused-playlist,
+.playlist-item.is-paused-playlist {
+  border-color: rgba(255, 255, 255, 0.44) !important;
+}
+
+.bento-media-card.is-playing-playlist .bento-media-play-fab,
+.bento-media-card.is-paused-playlist .bento-media-play-fab {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+  background: #1ed760 !important;
+  color: #06140b !important;
+}
+
+.ness-pl-active-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(12, 16, 26, 0.78);
+  border: 1px solid rgba(30, 215, 96, 0.55);
+  color: #4ade80;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+
+.playlist-item .ness-pl-active-pill {
+  position: static;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ness-pl-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+
+.ness-pl-eq i {
+  display: block;
+  width: 2px;
+  height: 10px;
+  border-radius: 999px;
+  background: #1ed760;
+  transform-origin: bottom center;
+  animation: diBar 0.7s ease-in-out infinite alternate;
+}
+
+.ness-pl-eq i:nth-child(2) { animation-delay: 0.14s; }
+.ness-pl-eq i:nth-child(3) { animation-delay: 0.28s; }
 
 /* Thick Crystal Glass refinement for Queue rows & Playlist Detail header */
 .bento-queue-panel .bento-track-row {
@@ -7255,4 +7393,23 @@ body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .bent
 body.bento-mode.theme-light .ness-native-settings-host #view-settings .settings-search-input::placeholder,
 body.bento-mode.bento-light-mode .ness-native-settings-host #view-settings .settings-search-input::placeholder {
   color: rgba(15, 23, 42, 0.50) !important;
+}
+
+/* Settings & Scroll Performance Containment (pause occluded blur passes & heavy animations) */
+body.ness-settings-open #bento-stage .bento-card,
+body.ness-settings-open #bento-stage .bento-track-row,
+body.ness-settings-open .bento-bottom-bar,
+body.ness-settings-open .bento-rail {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.ness-settings-open .bento-marquee-track {
+  animation-play-state: paused !important;
+}
+.ness-native-settings-host #view-settings .settings-pane {
+  transform: translateZ(0);
+  overscroll-behavior: contain;
+}
+.ness-native-settings-host #view-settings .m3-group {
+  contain: layout style;
 }
