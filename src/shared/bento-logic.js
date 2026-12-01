@@ -617,6 +617,42 @@
       g3: '#E879F9',
       g4: '#F472B6',
       accent: '#A78BFA'
+    },
+    neoncyber: {
+      label: 'Neon Cyber',
+      c1: '#0D2448',
+      c2: '#1E56C5',
+      c3: '#00D1FF',
+      c4: '#00F0B5',
+      g1: '#60A5FA',
+      g2: '#22D3EE',
+      g3: '#34D399',
+      g4: '#A7F3D0',
+      accent: '#22D3EE'
+    },
+    emerald: {
+      label: 'Neon Emerald',
+      c1: '#072E20',
+      c2: '#10B981',
+      c3: '#22C55E',
+      c4: '#0D9488',
+      g1: '#6EE7B7',
+      g2: '#34D399',
+      g3: '#86EFAC',
+      g4: '#CCFBF1',
+      accent: '#34D399'
+    },
+    ocean: {
+      label: 'Deep Ocean',
+      c1: '#0C1E3E',
+      c2: '#2563EB',
+      c3: '#06B6D4',
+      c4: '#38BDF8',
+      g1: '#93C5FD',
+      g2: '#38BDF8',
+      g3: '#67E8F9',
+      g4: '#E0F2FE',
+      accent: '#38BDF8'
     }
   };
 
@@ -670,32 +706,135 @@
     if (!Array.isArray(rgb) || rgb.length < 3) return { ...base };
     const [rawH, rawS] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
 
-    // If cover is monochrome/low-saturation, use clean violet-coral-amber instead of muddy gray/brown
+    // If cover is monochrome/low-saturation, fall back cleanly to requested preset
     if (rawS < 18) return { ...base };
 
-    // Avoid muddy olive/brown zone (48..145 deg): gently steer toward golden amber or deep violet-magenta
-    let h = rawH;
-    if (h >= 52 && h <= 145) {
-      h = h < 95 ? 36 : 268;
-    }
+    const h = rawH;
+    const s = clampNum(rawS, 68, 92);
+    const c1 = hslToHex((h + 334) % 360, clampNum(s, 66, 88), 28);
+    const c2 = hslToHex(h, clampNum(s + 4, 72, 94), 48);
+    const c3 = hslToHex((h + 24) % 360, clampNum(s + 6, 74, 95), 54);
+    const c4 = hslToHex((h + 44) % 360, clampNum(s + 4, 76, 96), 46);
 
-    const s = clampNum(rawS, 76, 92);
-    const c1 = hslToHex((h + 308) % 360, clampNum(s, 74, 88), 48);
-    const c2 = hslToHex(h, clampNum(s + 4, 80, 94), 56);
-    const c3 = hslToHex((h + 26) % 360, clampNum(s + 6, 82, 95), 58);
-    const c4 = hslToHex((h + 52) % 360, clampNum(s + 4, 84, 96), 54);
-
-    // Brighter luminous text/clock/visualizer stops synchronized to the same 4 hues
-    const g1 = hslToHex((h + 308) % 360, clampNum(s, 80, 94), 76);
-    const g2 = hslToHex(h, clampNum(s + 4, 84, 96), 74);
-    const g3 = hslToHex((h + 26) % 360, clampNum(s + 6, 86, 98), 72);
-    const g4 = hslToHex((h + 52) % 360, clampNum(s + 4, 88, 98), 70);
+    // Brighter luminous text/clock/visualizer stops synchronized to the same hues
+    const g1 = hslToHex((h + 334) % 360, clampNum(s, 72, 92), 76);
+    const g2 = hslToHex(h, clampNum(s + 4, 76, 94), 74);
+    const g3 = hslToHex((h + 24) % 360, clampNum(s + 6, 78, 96), 72);
+    const g4 = hslToHex((h + 44) % 360, clampNum(s + 4, 80, 96), 70);
 
     return {
       label: 'Adaptive Track',
       c1, c2, c3, c4,
       g1, g2, g3, g4,
       accent: g3
+    };
+  }
+
+  /**
+   * 12-hue quantized album cover palette extractor with genuine monochrome B&W detection.
+   * Accepts an RGBA pixel array (Uint8ClampedArray / Array of length width * height * 4).
+   */
+  function extractPaletteFromRgbaPixels(pixels, width = 24, height = 24) {
+    const monoPalette = {
+      label: 'Adaptive Monochrome',
+      c1: '#94A3B8',
+      c2: '#475569',
+      c3: '#1E293B',
+      c4: '#090D16',
+      g1: '#F1F5F9',
+      g2: '#CBD5E1',
+      g3: '#94A3B8',
+      g4: '#FFFFFF',
+      accent: '#E2E8F0',
+      sculptural: true
+    };
+    if (!pixels || pixels.length < 4) {
+      return { isMonochrome: true, palette: monoPalette };
+    }
+
+    const totalLen = Math.min(pixels.length, Math.max(1, width * height) * 4);
+    const bins = Array.from({ length: 12 }, () => ({ weight: 0, sinSum: 0, cosSum: 0, sSum: 0, lSum: 0 }));
+    let visibleCount = 0;
+    let colorfulCount = 0;
+    let midWeightSum = 0;
+
+    for (let i = 0; i + 3 < totalLen; i += 4) {
+      const a = pixels[i + 3];
+      if (a < 120) continue;
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
+      const [h, s, l] = rgbToHsl(r, g, b);
+      if (l < 8 || l > 94) continue;
+      visibleCount++;
+      if (s < 18) continue;
+      colorfulCount++;
+
+      const satWeight = s / 100;
+      const lumWeight = 1 - Math.min(1, Math.abs(l - 52) / 56);
+      const w = satWeight * (0.3 + 0.7 * lumWeight);
+      const binIdx = Math.floor(((h % 360) + 360) % 360 / 30) % 12;
+      const rad = (h * Math.PI) / 180;
+      bins[binIdx].weight += w;
+      bins[binIdx].sinSum += Math.sin(rad) * w;
+      bins[binIdx].cosSum += Math.cos(rad) * w;
+      bins[binIdx].sSum += s * w;
+      bins[binIdx].lSum += l * w;
+      midWeightSum += w;
+    }
+
+    if (visibleCount === 0 || (colorfulCount / visibleCount) < 0.12 || midWeightSum <= 0) {
+      return { isMonochrome: true, palette: monoPalette };
+    }
+
+    let bestIdx = 0;
+    for (let i = 1; i < 12; i++) {
+      if (bins[i].weight > bins[bestIdx].weight) bestIdx = i;
+    }
+    const b1 = bins[bestIdx];
+    const h1 = ((Math.atan2(b1.sinSum, b1.cosSum) * 180) / Math.PI + 360) % 360;
+    const avgS1 = clampNum(b1.sSum / b1.weight, 62, 92);
+
+    let secondIdx = -1;
+    let secondWeight = 0;
+    for (let i = 0; i < 12; i++) {
+      if (i === bestIdx) continue;
+      const binDist = Math.min(Math.abs(i - bestIdx), 12 - Math.abs(i - bestIdx));
+      if (binDist < 1) continue;
+      if (bins[i].weight >= b1.weight * 0.22 && bins[i].weight > secondWeight) {
+        const candH = ((Math.atan2(bins[i].sinSum, bins[i].cosSum) * 180) / Math.PI + 360) % 360;
+        const degDiff = Math.min(Math.abs(candH - h1), 360 - Math.abs(candH - h1));
+        if (degDiff >= 30) {
+          secondIdx = i;
+          secondWeight = bins[i].weight;
+        }
+      }
+    }
+
+    const b2 = secondIdx >= 0 ? bins[secondIdx] : null;
+    const h2 = b2 ? ((Math.atan2(b2.sinSum, b2.cosSum) * 180) / Math.PI + 360) % 360 : (h1 + 28) % 360;
+    const avgS2 = b2 ? clampNum(b2.sSum / b2.weight, 64, 94) : clampNum(avgS1 + 4, 68, 94);
+
+    const c1 = hslToHex(h1, clampNum(avgS1, 60, 86), 24);
+    const c2 = hslToHex(h1, clampNum(avgS1 + 4, 68, 92), 46);
+    const c3 = hslToHex(h2, clampNum(avgS2, 70, 94), 52);
+    const c4 = hslToHex((h2 + 18) % 360, clampNum(avgS2, 72, 95), 44);
+
+    const g1 = hslToHex(h1, clampNum(avgS1, 70, 92), 76);
+    const g2 = hslToHex(h1, clampNum(avgS1 + 4, 74, 95), 72);
+    const g3 = hslToHex(h2, clampNum(avgS2, 76, 96), 74);
+    const g4 = hslToHex((h2 + 18) % 360, clampNum(avgS2, 78, 96), 70);
+
+    return {
+      isMonochrome: false,
+      dominantHue: Math.round(h1),
+      secondaryHue: Math.round(h2),
+      palette: {
+        label: 'Adaptive Track',
+        c1, c2, c3, c4,
+        g1, g2, g3, g4,
+        accent: g2
+      }
     };
   }
 
@@ -771,6 +910,7 @@
     rgbToHsl,
     hslToHex,
     harmonizeAdaptiveMeshPalette,
+    extractPaletteFromRgbaPixels,
     getTrackSeedPalette,
     normalizeDiscoveryItems
   };

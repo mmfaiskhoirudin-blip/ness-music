@@ -207,10 +207,40 @@
     applyPaletteTokensAndWebGL(palette);
   }
 
+  function reapplySavedAccent() {
+    const hex = (window.state && window.state.themeAccent) || localStorage.getItem('riff_theme_accent');
+    if (!hex) return false;
+    const style = (window.state && window.state.paletteStyle) || localStorage.getItem('riff_palette_style') || 'classic';
+    const intVal = parseFloat((window.state && window.state.themeIntensity) ?? localStorage.getItem('riff_theme_intensity') ?? '95');
+    applyCustomAccentFromTheme({ hexColor: hex, paletteStyle: style, intensity: Number.isFinite(intVal) ? intVal : 95 });
+    return true;
+  }
+
+  function leaveAutoModeIfActive() {
+    try { localStorage.setItem('ness_bento_adaptive_bg', 'false'); } catch (_) {}
+    const toggle = document.getElementById('pref-adaptive-bg-toggle');
+    if (toggle) toggle.checked = false;
+    if (window.state && window.state.themeMode === 'auto') {
+      const targetMode = document.body.classList.contains('theme-light') ? 'light' : 'dark';
+      window.state.themeMode = targetMode;
+      try { localStorage.setItem('riff_theme_mode', targetMode); } catch (_) {}
+      document.querySelectorAll('.theme-mode-btn[data-theme-mode]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.themeMode === targetMode);
+      });
+    }
+    if (window.NessBento && typeof window.NessBento.setAdaptiveCoverBg === 'function') {
+      window.NessBento.setAdaptiveCoverBg(false, { skipReapply: true });
+    }
+  }
+
   function bindSettingsThemeBridge() {
     // Only mark color source as 'accent' on EXPLICIT user interaction with accent swatches, color picker, hue slider, or palette style!
     const markAccentOverride = (ensureColorful = false) => {
-      try { localStorage.setItem(OVERRIDE_KEY, 'accent'); } catch (_) {}
+      try {
+        localStorage.setItem(OVERRIDE_KEY, 'accent');
+        localStorage.setItem('ness_last_locked_color_source_v1', 'accent');
+      } catch (_) {}
+      leaveAutoModeIfActive();
       if (ensureColorful) {
         const curInt = (window.state && Number.isFinite(Number(window.state.themeIntensity)))
           ? Number(window.state.themeIntensity)
@@ -226,7 +256,11 @@
       }
     };
     const markPresetOverride = () => {
-      try { localStorage.setItem(OVERRIDE_KEY, 'preset'); } catch (_) {}
+      try {
+        localStorage.setItem(OVERRIDE_KEY, 'preset');
+        localStorage.setItem('ness_last_locked_color_source_v1', 'preset');
+      } catch (_) {}
+      leaveAutoModeIfActive();
     };
 
     document.addEventListener('click', (e) => {
@@ -305,8 +339,8 @@
     window.addEventListener('ness-theme-updated', (ev) => {
       const detail = ev && ev.detail ? ev.detail : null;
       if (!detail) return;
-      const isAccentOverride = localStorage.getItem(OVERRIDE_KEY) === 'accent';
-      if (isAccentOverride) {
+      const src = localStorage.getItem(OVERRIDE_KEY);
+      if (src === 'accent') {
         applyCustomAccentFromTheme(detail);
       }
       syncThemeUniforms(detail);
@@ -318,11 +352,12 @@
 
     // Apply saved state cleanly on boot
     setTimeout(() => {
-      if (localStorage.getItem(OVERRIDE_KEY) === 'accent') {
-        const hex = (window.state && window.state.themeAccent) || localStorage.getItem('riff_theme_accent');
-        const style = (window.state && window.state.paletteStyle) || localStorage.getItem('riff_palette_style') || 'classic';
-        const intVal = parseFloat(localStorage.getItem('riff_theme_intensity') || '95');
-        if (hex) applyCustomAccentFromTheme({ hexColor: hex, paletteStyle: style, intensity: intVal });
+      const savedMode = (window.state && window.state.themeMode) || localStorage.getItem('riff_theme_mode') || 'dark';
+      const src = localStorage.getItem(OVERRIDE_KEY) || 'preset';
+      if (savedMode !== 'auto' && src === 'accent') {
+        reapplySavedAccent();
+      } else if (window.NessBento && typeof window.NessBento.reapplyTheme === 'function') {
+        window.NessBento.reapplyTheme();
       }
       syncThemeUniforms();
     }, 120);
@@ -330,6 +365,7 @@
 
   window.NessThemeBridge = {
     buildHarmonicPaletteFromAccent,
+    reapplyAccent: reapplySavedAccent,
     syncThemeUniforms,
     syncBackgroundLayerVisibility,
     resetToPresetMode() {

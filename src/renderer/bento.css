@@ -169,6 +169,39 @@ body.bento-mood-aurora {
   --g4: #F472B6;
 }
 
+body.bento-mood-neoncyber {
+  --c1: #0D2448;
+  --c2: #1E56C5;
+  --c3: #00D1FF;
+  --c4: #00F0B5;
+  --g1: #60A5FA;
+  --g2: #22D3EE;
+  --g3: #34D399;
+  --g4: #A7F3D0;
+}
+
+body.bento-mood-emerald {
+  --c1: #072E20;
+  --c2: #10B981;
+  --c3: #22C55E;
+  --c4: #0D9488;
+  --g1: #6EE7B7;
+  --g2: #34D399;
+  --g3: #86EFAC;
+  --g4: #CCFBF1;
+}
+
+body.bento-mood-ocean {
+  --c1: #0C1E3E;
+  --c2: #2563EB;
+  --c3: #06B6D4;
+  --c4: #38BDF8;
+  --g1: #93C5FD;
+  --g2: #38BDF8;
+  --g3: #67E8F9;
+  --g4: #E0F2FE;
+}
+
 /* Liquid Glass Density Presets */
 body.bento-glass-light {
   --glass-blur: 7px;
@@ -234,7 +267,7 @@ body.bento-mode {
     --g4 1200ms ease-in-out;
 }
 
-body.bento-mode > *:not(#bento-root):not(#ness-liquid):not(#ness-liquid-grain):not(#ness-liquid-filters):not(#custom-bg):not(#cover-bg):not(#dynamic-island):not(#ness-island-restore-chip):not(#bento-devices-popover):not(.ness-picker-backdrop):not(#ness-inline-toast):not(.modal-backdrop):not(.riff-ctx-menu):not(#toast-container):not(#lossless-warn-badge):not(script):not(style):not(audio) {
+body.bento-mode > *:not(#bento-root):not(#ness-liquid):not(#ness-liquid-grain):not(#ness-liquid-filters):not(#custom-bg):not(#cover-bg):not(#dynamic-island):not(#ness-island-restore-chip):not(#bento-devices-popover):not(.ness-picker-backdrop):not(#ness-inline-toast):not(#ness-sing-overlay):not(#ness-offline-progress-pill):not(#ness-offline-net-banner):not(.modal-backdrop):not(.riff-ctx-menu):not(#toast-container):not(#lossless-warn-badge):not(script):not(style):not(audio) {
   display: none !important;
 }
 
@@ -458,9 +491,30 @@ body.bento-mode.bento-light-mode .bento-icon-btn:hover {
 }
 body.bento-mode.theme-light .bento-settings-modal,
 body.bento-mode.bento-light-mode .bento-settings-modal {
-  background: rgba(248, 250, 255, 0.95) !important;
+  background: rgba(248, 250, 255, 0.96) !important;
   border-color: rgba(15, 23, 42, 0.16) !important;
   color: #0F172A !important;
+}
+body.bento-mode.theme-light .bento-mood-btn,
+body.bento-mode.bento-light-mode .bento-mood-btn,
+body.bento-mode.theme-light .bento-action-btn,
+body.bento-mode.bento-light-mode .bento-action-btn,
+body.bento-mode.theme-light .theme-mode-btn,
+body.bento-mode.bento-light-mode .theme-mode-btn {
+  color: #0F172A !important;
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+body.bento-mode.theme-light .bento-mood-btn.active,
+body.bento-mode.bento-light-mode .bento-mood-btn.active,
+body.bento-mode.theme-light .theme-mode-btn.active,
+body.bento-mode.bento-light-mode .theme-mode-btn.active {
+  background: rgba(15, 23, 42, 0.14) !important;
+  border-color: rgba(15, 23, 42, 0.44) !important;
+}
+body.bento-mode.theme-light .bento-setting-desc,
+body.bento-mode.bento-light-mode .bento-setting-desc {
+  color: rgba(15, 23, 42, 0.68) !important;
 }
 body.bento-mode.theme-light .bento-lyric-line,
 body.bento-mode.bento-light-mode .bento-lyric-line {
@@ -6886,6 +6940,10 @@ body.app-paused .bento-marquee-track {
   grid-template-columns: 28px 46px minmax(0, 1fr) auto auto;
   gap: 12px;
 }
+.bento-queue-panel .bento-track-row[data-queue-draggable="1"] {
+  grid-template-columns: 20px 26px 46px minmax(0, 1fr) auto auto;
+  align-items: center;
+}
 .bento-queue-panel .bento-track-row.is-playing {
   background: rgba(255, 255, 255, 0.14);
   border-color: rgba(255, 255, 255, 0.30);
@@ -7412,4 +7470,588 @@ body.ness-settings-open .bento-marquee-track {
 }
 .ness-native-settings-host #view-settings .m3-group {
   contain: layout style;
+}
+
+/* Lyrics Header Expand Button */
+.bento-lyrics-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.bento-lyrics-expand-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+body.bento-mode.theme-light .bento-lyrics-expand-btn,
+body.bento-mode.bento-light-mode .bento-lyrics-expand-btn {
+  border-color: rgba(15, 23, 42, 0.16);
+  background: rgba(15, 23, 42, 0.07);
+  color: #0F172A;
+}
+
+/* Fullscreen Now Playing / Apple Music Sing Mode Overlay */
+.ness-sing-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9400;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.985);
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+  color: #FFFFFF;
+}
+.ness-sing-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+}
+.ness-sing-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #07080D;
+}
+.ness-sing-bg-img {
+  position: absolute;
+  inset: -12%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(74px) saturate(1.45) brightness(0.46);
+  transform: scale(1.12);
+  transition: background-image 0.45s ease;
+}
+.ness-sing-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 24% 38%, rgba(255, 255, 255, 0.08), transparent 54%),
+    linear-gradient(155deg, rgba(8, 10, 18, 0.48) 0%, rgba(7, 8, 14, 0.78) 100%);
+  backdrop-filter: blur(18px);
+}
+.ness-sing-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 32px 6px;
+}
+.ness-sing-pill-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.90);
+}
+.ness-sing-close-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.ness-sing-close-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: scale(1.06);
+}
+.ness-sing-grid {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 430px) 1fr;
+  gap: clamp(28px, 4vw, 64px);
+  padding: 16px clamp(24px, 5vw, 72px) 36px;
+  align-items: center;
+}
+.ness-sing-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+}
+.ness-sing-art-frame {
+  width: min(360px, 34vw);
+  aspect-ratio: 1;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.56);
+  background: rgba(255, 255, 255, 0.06);
+  transform: scale(0.96);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+}
+.ness-sing-overlay.is-playing .ness-sing-art-frame {
+  transform: scale(1);
+  box-shadow: 0 34px 76px rgba(0, 0, 0, 0.66);
+}
+.ness-sing-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ness-sing-meta {
+  width: 100%;
+  text-align: left;
+}
+.ness-sing-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ness-sing-title {
+  margin: 0;
+  font-size: clamp(20px, 2.1vw, 28px);
+  font-weight: 800;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ness-sing-quality-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+.ness-sing-artist {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ness-sing-progress-wrap {
+  width: 100%;
+}
+.ness-sing-progress-bar {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.ness-sing-progress-rail {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.20);
+  overflow: hidden;
+}
+.ness-sing-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--g2, #FFFFFF), var(--g4, #FFFFFF));
+}
+.ness-sing-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+}
+.ness-sing-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.ness-sing-ctrl-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.86);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+.ness-sing-ctrl-btn:hover,
+.ness-sing-ctrl-btn.active {
+  background: rgba(255, 255, 255, 0.20);
+  color: #FFFFFF;
+}
+.ness-sing-play-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  background: #FFFFFF;
+  color: #090A10;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  transition: transform 0.16s ease;
+}
+.ness-sing-play-btn:hover {
+  transform: scale(1.06);
+}
+.ness-sing-vocal-card {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ness-sing-vocal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  margin-bottom: 6px;
+}
+.ness-sing-vocal-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ness-sing-vocal-reset {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.10);
+  color: #FFFFFF;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ness-sing-vocal-slider {
+  width: 100%;
+  accent-color: #FFFFFF;
+}
+.ness-sing-right {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ness-sing-lyrics-scroll {
+  position: relative;
+  height: 100%;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding: 28vh 28px 36vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+}
+.ness-sing-lyrics-scroll::-webkit-scrollbar {
+  display: none;
+}
+.ness-sing-line {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: clamp(22px, 2.5vw, 34px);
+  font-weight: 800;
+  line-height: 1.28;
+  color: rgba(255, 255, 255, 0.34);
+  filter: blur(0.65px);
+  cursor: pointer;
+  transform-origin: left center;
+  transition: color 0.24s ease, filter 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+}
+.ness-sing-line:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.90);
+  filter: none;
+}
+.ness-sing-line.is-near {
+  color: rgba(255, 255, 255, 0.54);
+  filter: blur(0.25px);
+}
+.ness-sing-line.is-active {
+  color: #FFFFFF;
+  filter: none;
+  transform: scale(1.02);
+  text-shadow: 0 4px 28px rgba(255, 255, 255, 0.26);
+}
+.ness-sing-line.is-past {
+  color: rgba(255, 255, 255, 0.24);
+  filter: blur(0.75px);
+}
+.ness-sing-line.is-plain {
+  color: rgba(255, 255, 255, 0.88);
+  filter: none;
+  font-size: clamp(18px, 1.9vw, 24px);
+  font-weight: 600;
+  cursor: default;
+}
+.ness-sing-interlude {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ness-sing-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+.ness-sing-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  animation: nessSingDot 1.4s infinite ease-in-out;
+}
+.ness-sing-dots i:nth-child(2) { animation-delay: 0.2s; }
+.ness-sing-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes nessSingDot {
+  0%, 80%, 100% { opacity: 0.35; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1.15); }
+}
+.ness-sing-lyrics-empty {
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 20px;
+  font-weight: 600;
+  padding: 24px 0;
+}
+@media (max-width: 960px) {
+  .ness-sing-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 10px 20px 24px;
+    overflow-y: auto;
+  }
+  .ness-sing-art-frame {
+    width: 190px;
+  }
+  .ness-sing-lyrics-scroll {
+    max-height: 44vh;
+    padding: 40px 8px 80px;
+  }
+}
+
+/* Queue & Playlist Drag-and-Drop Reorder + Clear Queue */
+.bento-drag-handle {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 14px;
+  line-height: 1;
+  padding: 6px 4px;
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: none;
+  transition: color 0.14s ease;
+}
+.bento-drag-handle:hover {
+  color: rgba(255, 255, 255, 0.92);
+}
+.bento-drag-handle:active {
+  cursor: grabbing;
+}
+.bento-track-row.is-dragging-row,
+.bento-media-card.is-dragging-row {
+  opacity: 0.42;
+  transform: scale(0.98);
+}
+.bento-track-row.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--g2, #22D3EE) !important;
+}
+.bento-track-row.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--g2, #22D3EE) !important;
+}
+.bento-media-card.is-drop-before {
+  box-shadow: inset 3px 0 0 var(--g2, #22D3EE) !important;
+}
+.bento-media-card.is-drop-after {
+  box-shadow: inset -3px 0 0 var(--g2, #22D3EE) !important;
+}
+body.bento-mode.theme-light .bento-drag-handle,
+body.bento-mode.bento-light-mode .bento-drag-handle {
+  color: rgba(15, 23, 42, 0.44);
+}
+body.bento-mode.theme-light .bento-drag-handle:hover,
+body.bento-mode.bento-light-mode .bento-drag-handle:hover {
+  color: #0F172A;
+}
+
+/* Smart Offline Mode, Per-Playlist Download Pill & Track Badges */
+.ness-offline-pill-btn.active,
+.ness-offline-filter-pill.active {
+  background: rgba(34, 211, 238, 0.22) !important;
+  border-color: rgba(34, 211, 238, 0.65) !important;
+  color: #FFFFFF !important;
+}
+body.bento-mode.theme-light .ness-offline-pill-btn.active,
+body.bento-mode.bento-light-mode .ness-offline-pill-btn.active,
+body.bento-mode.theme-light .ness-offline-filter-pill.active,
+body.bento-mode.bento-light-mode .ness-offline-filter-pill.active {
+  background: rgba(14, 116, 144, 0.16) !important;
+  border-color: rgba(14, 116, 144, 0.55) !important;
+  color: #0F172A !important;
+}
+.ness-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 8px;
+  margin-right: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ness-offline-badge.is-done {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.44);
+  color: #6EE7B7;
+}
+.ness-offline-badge.is-loading {
+  background: rgba(34, 211, 238, 0.18);
+  border: 1px solid rgba(34, 211, 238, 0.48);
+  color: #67E8F9;
+}
+.ness-offline-badge.is-wait {
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.78);
+}
+.ness-offline-badge.is-fail {
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #FDA4AF;
+}
+.ness-hidden-offline-filter {
+  display: none !important;
+}
+.ness-offline-progress-pill {
+  position: fixed;
+  right: 24px;
+  bottom: calc(var(--bento-bottom-h, 94px) + 18px);
+  z-index: 8600;
+  width: 310px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(14, 16, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
+  color: #FFFFFF;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.ness-offline-progress-pill.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.ness-offline-pill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.ness-offline-pill-cancel {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.10);
+  color: #FFFFFF;
+  border-radius: 8px;
+  padding: 2px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ness-offline-pill-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ness-offline-pill-bar {
+  margin-top: 8px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.ness-offline-pill-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22D3EE, #10B981);
+  transition: width 0.22s ease;
+}
+.ness-offline-net-banner {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8700;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.20);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  backdrop-filter: blur(14px);
+  color: #FDE68A;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ness-offline-net-banner.is-visible {
+  display: inline-flex;
+}
+.ness-offline-net-banner button {
+  border: 0;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
 }

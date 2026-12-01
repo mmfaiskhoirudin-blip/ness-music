@@ -227,15 +227,16 @@
             _unavailNotice: Boolean(t.isUnavailable || t._unavailNotice)
           });
         } else {
-          const hasDirectUrl = t.url && /^https?:\/\//i.test(t.url);
+          const hasDirectUrl = t.url && /^https?:\/\//i.test(t.url) && !/open\.spotify\.com/i.test(t.url);
           const hasRealId = t.id && !/^(cand_|dz_|it_|sp_|ym_)/i.test(String(t.id)) && hasDirectUrl;
-          const spotifyId = /^[A-Za-z0-9]{22}$/.test(String(t.spotifyId || t.id || ''))
-            ? String(t.spotifyId || t.id)
+          const spotifyId = /^[A-Za-z0-9]{22}$/.test(String(t.spotifyId || t.id || '').replace(/^sp_/i, ''))
+            ? String(t.spotifyId || t.id).replace(/^sp_/i, '')
             : '';
           converted.push({
             id: hasRealId ? String(t.id) : (spotifyId ? `sp_${spotifyId}` : 'sp_' + Math.random().toString(36).slice(2, 10)),
             spotifyId,
             spotifyUrl: t.spotifyUrl || (spotifyId ? `https://open.spotify.com/track/${spotifyId}` : ''),
+            album: t.album || '',
             title,
             artist,
             duration: Number(t.duration) || 0,
@@ -243,7 +244,7 @@
             cover: thumb,
             url: hasDirectUrl ? t.url : '',
             searchQuery: `${cleanArtistMain} ${cleanTitleNoFeat}`.trim(),
-            platform: 'ytmusic',
+            platform: spotifyId ? 'spotify' : 'ytmusic',
             addedAt: Date.now(),
             isUnavailable: Boolean(t.isUnavailable || t._unavailNotice),
             _unavailNotice: Boolean(t.isUnavailable || t._unavailNotice)

@@ -617,8 +617,27 @@
       this.hqSaturation.curve = this._makeHarmonicCurve(satAmount);
 
       this.hqBass.gain.value = Math.max(-4, Math.min(4, baseBass + (this.hqSettings.bass * 0.08)));
-      this.hqVocal.gain.value = Math.max(-4, Math.min(4, baseVocal + (this.hqSettings.vocal * 0.08)));
+      this.hqVocal.gain.value = this._singVocalOverrideDb !== null && this._singVocalOverrideDb !== undefined
+        ? this._singVocalOverrideDb
+        : Math.max(-4, Math.min(4, baseVocal + (this.hqSettings.vocal * 0.08)));
       this.hqAir.gain.value = Math.max(-4, Math.min(4, baseAir + (this.hqSettings.air * 0.08)));
+    }
+
+    setSingVocalMix(pctOrNull) {
+      if (pctOrNull === null || pctOrNull === undefined) {
+        this._singVocalOverrideDb = null;
+      } else {
+        const pct = Math.max(0, Math.min(100, Number(pctOrNull) || 0));
+        // 0% -> -11 dB (karaoke attenuate), 100% -> 0..+2 dB normal vocal presence
+        this._singVocalOverrideDb = pct >= 95 ? 0 : (-11 + (pct / 95) * 11);
+      }
+      if (this.hqVocal && this.ctx) {
+        if (this._singVocalOverrideDb !== null) {
+          this.hqVocal.gain.setTargetAtTime(this._singVocalOverrideDb, this.ctx.currentTime, 0.03);
+        } else {
+          this.applySettings();
+        }
+      }
     }
 
 

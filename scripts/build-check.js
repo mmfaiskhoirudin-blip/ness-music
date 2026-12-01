@@ -28,6 +28,8 @@ const requiredFiles = [
   'src/renderer/modules/bento-theme-bridge.js',
   'src/renderer/modules/bento-devices.js',
   'src/renderer/modules/bento-media-pickers.js',
+  'src/renderer/modules/bento-sing-mode.js',
+  'src/renderer/modules/bento-offline.js',
   'src/renderer/bento-app.js',
   'src/renderer/web-shim.js',
   'assets/riff.svg',
@@ -57,6 +59,8 @@ const jsFilesToCheck = [
   'src/renderer/modules/bento-theme-bridge.js',
   'src/renderer/modules/bento-devices.js',
   'src/renderer/modules/bento-media-pickers.js',
+  'src/renderer/modules/bento-sing-mode.js',
+  'src/renderer/modules/bento-offline.js',
   'src/renderer/bento-app.js',
   'library-tools.js',
   'search-text.js'

@@ -1053,28 +1053,15 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
 
   function updateThemeFromState() {
     if (state.themeMode === 'auto') {
-      const coverThumb = (state.currentTrack && (typeof getTrackThumbUrl === 'function' ? getTrackThumbUrl(state.currentTrack) : state.currentTrack.thumbnail)) || '';
-      if (coverThumb) {
-        analyzeCover(coverThumb).then(analysis => {
-          if (state.themeMode !== 'auto') return;
-
-          const derivedMode = analysis.luminance > 0.58 ? 'light' : 'dark';
-          const derivedIntensity = Math.min(85, Math.max(20, Math.round(analysis.saturation * 100 * 0.9)));
-          let derivedBrightness;
-          if (derivedMode === 'dark') {
-            derivedBrightness = Math.min(60, Math.max(40, Math.round(40 + (Math.min(0.58, analysis.luminance) / 0.58) * 20)));
-          } else {
-            const normLum = Math.max(0, Math.min(1, (analysis.luminance - 0.58) / (1 - 0.58)));
-            derivedBrightness = Math.min(75, Math.max(55, Math.round(55 + normLum * 20)));
-          }
-
-          applyTheme(analysis.accent, derivedMode, derivedIntensity, derivedBrightness, analysis.accent2, true);
-        });
-      } else {
-        applyTheme(state.themeAccent, 'dark', state.themeIntensity, state.themeBrightness, null, true);
+      applyTheme(state.themeAccent, 'dark', state.themeIntensity, state.themeBrightness, null, true);
+      if (window.NessBento && typeof window.NessBento.reapplyTheme === 'function') {
+        window.NessBento.reapplyTheme();
       }
     } else {
       applyTheme(state.themeAccent, state.themeMode, state.themeIntensity, state.themeBrightness, null, false);
+      if (window.NessBento && typeof window.NessBento.reapplyTheme === 'function') {
+        window.NessBento.reapplyTheme();
+      }
     }
 
     if (el.themeModeBtns) {
@@ -2205,7 +2192,8 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
 
   function applyCustomStyles() {
     document.querySelectorAll('style[data-riff-custom]').forEach((n) => n.remove());
-    customThemes.filter((t) => t.enabled).forEach((t) => {
+    const enabledThemes = customThemes.filter((t) => t.enabled);
+    enabledThemes.forEach((t) => {
       const s = document.createElement('style');
       s.dataset.riffCustom = 'theme';
       s.dataset.themeId = t.id;
@@ -2213,12 +2201,32 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       document.head.appendChild(s);
     });
     const userCss = localStorage.getItem('riff_custom_css') || '';
+    const hasCustomStyling = enabledThemes.length > 0 || Boolean(userCss.trim());
     if (userCss.trim()) {
       const s = document.createElement('style');
       s.dataset.riffCustom = 'user';
       s.textContent = userCss;
       document.head.appendChild(s);
     }
+    try {
+      if (hasCustomStyling) {
+        localStorage.setItem('ness_theme_color_source_v1', 'custom-theme');
+        localStorage.setItem('ness_last_locked_color_source_v1', 'custom-theme');
+        localStorage.setItem('ness_bento_adaptive_bg', 'false');
+        if (state.themeMode === 'auto') {
+          state.themeMode = 'dark';
+          localStorage.setItem('riff_theme_mode', 'dark');
+          if (el.themeModeBtns) {
+            el.themeModeBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.themeMode === 'dark'));
+          }
+        }
+        if (window.NessBento && typeof window.NessBento.setAdaptiveCoverBg === 'function') {
+          window.NessBento.setAdaptiveCoverBg(false, { skipReapply: true });
+        }
+      } else if (localStorage.getItem('ness_theme_color_source_v1') === 'custom-theme') {
+        localStorage.setItem('ness_theme_color_source_v1', 'preset');
+      }
+    } catch (_) {}
     if (typeof refreshCachedThemeColors === 'function') refreshCachedThemeColors();
   }
 

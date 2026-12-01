@@ -308,6 +308,12 @@
       if (raw.mood) bentoState.mood = raw.mood;
       if (typeof raw.meshMotion === 'boolean') bentoState.meshMotion = raw.meshMotion;
       if (typeof raw.adaptiveCoverBg === 'boolean') bentoState.adaptiveCoverBg = raw.adaptiveCoverBg;
+      const savedAdaptiveMirror = localStorage.getItem('ness_bento_adaptive_bg');
+      if (savedAdaptiveMirror === 'true') bentoState.adaptiveCoverBg = true;
+      else if (savedAdaptiveMirror === 'false') bentoState.adaptiveCoverBg = false;
+      const savedMode = localStorage.getItem('riff_theme_mode');
+      if (savedMode === 'auto') bentoState.adaptiveCoverBg = true;
+      else if (savedMode === 'dark' || savedMode === 'light') bentoState.adaptiveCoverBg = false;
       if (raw.glassDensity) bentoState.glassDensity = raw.glassDensity;
       if (raw.logoColorMode) bentoState.logoColorMode = raw.logoColorMode;
       if (raw.logoCustomColor) bentoState.logoCustomColor = raw.logoCustomColor;
@@ -1098,26 +1104,53 @@
     }
   }
 
+  function reapplyActiveTheme() {
+    let colorSource = 'preset';
+    try {
+      colorSource = localStorage.getItem('ness_theme_color_source_v1') || 'preset';
+    } catch (_) {}
+
+    if (bentoState.adaptiveCoverBg || colorSource === 'cover') {
+      if (bentoState.activeTrack) {
+        adaptMeshFromCover(getTrackArt(bentoState.activeTrack), bentoState.activeTrack);
+      } else {
+        applyLogoColor();
+      }
+      return;
+    }
+
+    if (colorSource === 'custom-theme') {
+      applyLogoColor();
+      return;
+    }
+
+    if (colorSource === 'accent') {
+      if (window.NessThemeBridge && typeof window.NessThemeBridge.reapplyAccent === 'function') {
+        if (window.NessThemeBridge.reapplyAccent()) {
+          applyLogoColor();
+          return;
+        }
+      }
+    }
+
+    const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.sunset;
+    applyMeshPalette(palette);
+  }
+
   async function adaptMeshFromCover(coverUrl, track = null) {
     if (!bentoState.adaptiveCoverBg) {
-      const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.liquidgold || Logic.MESH_PALETTES.sunset;
-      applyMeshPalette(palette);
+      reapplyActiveTheme();
       return;
     }
     if (!coverUrl || coverUrl.includes('icon-512x512')) {
-      applyMeshPalette(Logic.getTrackSeedPalette(track, bentoState.mood));
+      applyMeshPalette(Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.sunset);
       return;
     }
     if (bentoState.coverColorCache.has(coverUrl)) {
       const cached = bentoState.coverColorCache.get(coverUrl);
       if (track) track._nessPalette = cached;
-      applyMeshPalette(cached);
+      if (bentoState.adaptiveCoverBg) applyMeshPalette(cached);
       return;
-    }
-
-    // Immediate deterministic vibrant palette transition (zero flash/latency), refined once cover finishes sampling
-    if (track) {
-      applyMeshPalette(Logic.getTrackSeedPalette(track, bentoState.mood));
     }
 
     const proxyUrl = /^https?:\/\//i.test(coverUrl)
@@ -1133,7 +1166,7 @@
         img.onerror = () => { clearTimeout(timer); resolve(false); };
         img.src = proxyUrl;
       });
-      if (!loaded || !img.naturalWidth) return;
+      if (!loaded || !img.naturalWidth || !bentoState.adaptiveCoverBg) return;
 
       const canvas = document.createElement('canvas');
       canvas.width = 24;
@@ -1143,41 +1176,32 @@
       ctx.drawImage(img, 0, 0, 24, 24);
       const data = ctx.getImageData(0, 0, 24, 24).data;
 
-      let rSum = 0; let gSum = 0; let bSum = 0; let weightSum = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i]; const g = data[i + 1]; const b = data[i + 2]; const a = data[i + 3];
-        if (a < 180) continue;
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const sat = max === 0 ? 0 : (max - min) / max;
-        const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        if (luma < 0.12 || luma > 0.92) continue;
-        const w = 0.35 + sat * 2.4;
-        rSum += r * w;
-        gSum += g * w;
-        bSum += b * w;
-        weightSum += w;
-      }
-
-      if (weightSum > 0) {
-        const rgb = [Math.round(rSum / weightSum), Math.round(gSum / weightSum), Math.round(bSum / weightSum)];
-        const palette = Logic.harmonizeAdaptiveMeshPalette(rgb, bentoState.mood);
-        bentoState.coverColorCache.set(coverUrl, palette);
-        if (track) track._nessPalette = palette;
-        if (!bentoState.activeTrack || getTrackArt(bentoState.activeTrack) === coverUrl) {
-          applyMeshPalette(palette);
+      const res = (typeof Logic.extractPaletteFromRgbaPixels === 'function')
+        ? Logic.extractPaletteFromRgbaPixels(data, 24, 24)
+        : null;
+      if (res && res.palette) {
+        bentoState.coverColorCache.set(coverUrl, res.palette);
+        if (track) track._nessPalette = res.palette;
+        if (bentoState.adaptiveCoverBg && (!bentoState.activeTrack || getTrackArt(bentoState.activeTrack) === coverUrl)) {
+          applyMeshPalette(res.palette);
         }
       }
     } catch (_) {}
   }
 
   function applyPreferencesToDom() {
-    document.body.classList.remove('bento-mood-liquidgold', 'bento-mood-sunset', 'bento-mood-rose', 'bento-mood-amber', 'bento-mood-aurora');
+    document.body.classList.remove(
+      'bento-mood-liquidgold',
+      'bento-mood-sunset',
+      'bento-mood-rose',
+      'bento-mood-amber',
+      'bento-mood-aurora',
+      'bento-mood-neoncyber',
+      'bento-mood-emerald',
+      'bento-mood-ocean'
+    );
     const activeMood = bentoState.mood || 'sunset';
     document.body.classList.add(`bento-mood-${activeMood}`);
-    if (!bentoState.adaptiveCoverBg) {
-      applyMeshPalette(Logic.MESH_PALETTES[activeMood] || Logic.MESH_PALETTES.sunset);
-    }
 
     document.body.classList.remove('bento-glass-light', 'bento-glass-balanced', 'bento-glass-deep');
     document.body.classList.add(`bento-glass-${bentoState.glassDensity || 'balanced'}`);
@@ -1197,12 +1221,7 @@
       stageEl.style.zoom = scale === 100 ? '' : String(scale / 100);
     }
 
-    if (!bentoState.adaptiveCoverBg || !bentoState.activeTrack) {
-      const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.sunset;
-      applyMeshPalette(palette);
-    } else {
-      applyLogoColor();
-    }
+    reapplyActiveTheme();
 
     updateGreetingAndClock();
     updateDynamicIslandVisibility();
@@ -1629,6 +1648,9 @@
                     <button type="button" class="bento-lyrics-offset-btn" id="bento-lyrics-offset-plus" title="Majukan lirik +0.5s" aria-label="Majukan lirik">+</button>
                   </div>
                   <button type="button" class="bento-lyrics-pick-btn" id="bento-btn-change-lyrics" title="Ganti sumber lirik (LRCLIB, Musixmatch, Kugou, NetEase, Genius)">Ganti</button>
+                  <button type="button" class="bento-lyrics-expand-btn" id="bento-btn-expand-lyrics" title="Buka Lirik Layar Penuh (Sing Mode)" aria-label="Buka Lirik Layar Penuh">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                  </button>
                   <span class="bento-lyrics-status" id="bento-lyrics-status" title="Status sinkronisasi lirik">Sync</span>
                 </div>
               </div>
@@ -1803,9 +1825,12 @@
               <h1 class="bento-greeting-title">Antrean &amp; <span class="bento-greeting-name">Riwayat</span></h1>
               <p class="bento-greeting-sub" id="bento-queue-subtitle">Urutan pemutaran langsung sinkron dengan tombol Berikutnya &amp; Acak</p>
             </div>
-            <div class="bento-queue-tabs" id="bento-queue-tabs" role="tablist" aria-label="Tab Antrean dan Riwayat">
-              <button type="button" class="bento-queue-tab active" data-queue-tab="queue" role="tab" aria-selected="true">Antrean</button>
-              <button type="button" class="bento-queue-tab" data-queue-tab="history" role="tab" aria-selected="false">Riwayat</button>
+            <div class="bento-queue-header-right" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="bento-action-btn danger" id="bento-btn-clear-queue" style="display:none;" title="Hapus semua lagu berikutnya dalam antrean">Bersihkan Antrean</button>
+              <div class="bento-queue-tabs" id="bento-queue-tabs" role="tablist" aria-label="Tab Antrean dan Riwayat">
+                <button type="button" class="bento-queue-tab active" data-queue-tab="queue" role="tab" aria-selected="true">Antrean</button>
+                <button type="button" class="bento-queue-tab" data-queue-tab="history" role="tab" aria-selected="false">Riwayat</button>
+              </div>
             </div>
           </header>
           <div class="bento-queue-panel" id="bento-queue-list"></div>
@@ -1889,6 +1914,9 @@
             ${ICONS.devices}
             <span class="bento-device-dot" aria-hidden="true"></span>
           </button>
+          <button type="button" class="bento-icon-btn" id="bottom-btn-sing" aria-label="Mode Lirik Layar Penuh" title="Lirik Layar Penuh (Sing Mode)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+          </button>
           <button type="button" class="bento-icon-btn" id="bottom-btn-download" aria-label="Unduh lagu" title="Unduh lagu">${ICONS.download}</button>
           <button type="button" class="bento-icon-btn" id="bottom-btn-queue" aria-label="Antrean" title="Antrean">${ICONS.queue}</button>
           <button type="button" class="bento-icon-btn" id="bottom-btn-eq" aria-label="Equalizer" title="Equalizer">${ICONS.eq}</button>
@@ -1929,7 +1957,7 @@
       'bento-viz-canvas', 'hero-art', 'hero-title', 'hero-artist', 'hero-stream-source',
       'hero-progress-track', 'hero-progress-fill', 'hero-progress-thumb', 'hero-time-curr', 'hero-time-dur',
       'hero-btn-shuffle', 'hero-btn-prev', 'hero-btn-play', 'hero-btn-next', 'hero-btn-repeat',
-      'bento-lyrics-card', 'bento-lyrics-scroll', 'bento-lyrics-status',
+      'bento-lyrics-card', 'bento-lyrics-scroll', 'bento-lyrics-status', 'bento-btn-expand-lyrics',
       'bento-tab-stats', 'bento-tab-lyrics', 'bento-stats-pane', 'bento-lyrics-pane', 'bento-lyrics-controls',
       'bento-lyrics-offset-minus', 'bento-lyrics-offset-val', 'bento-lyrics-offset-plus',
       'bento-mosaic-grid',
@@ -1943,7 +1971,7 @@
       'bottom-progress-track', 'bottom-progress-fill', 'bottom-progress-thumb', 'bottom-time-curr', 'bottom-time-dur',
       'bottom-thumb', 'bottom-title', 'bottom-artist',
       'bottom-btn-like', 'bottom-btn-prev', 'bottom-btn-play', 'bottom-btn-next',
-      'bottom-btn-shuffle', 'bottom-btn-repeat', 'bottom-btn-download', 'bottom-btn-devices', 'bottom-btn-queue', 'bottom-btn-eq',
+      'bottom-btn-shuffle', 'bottom-btn-repeat', 'bottom-btn-sing', 'bottom-btn-download', 'bottom-btn-devices', 'bottom-btn-queue', 'bottom-btn-eq',
       'bottom-btn-mute', 'bottom-volume-slider',
       'bento-devices-popover', 'bento-devices-list', 'bento-devices-active-sub', 'bento-devices-refresh',
       'bento-pair-bluetooth', 'bento-pair-cast', 'bento-pair-sound',
@@ -2170,6 +2198,9 @@
         <div class="bento-setting-group-title">NESS Liquid Glass &amp; Palet</div>
         <div class="bento-mood-grid" id="pref-mood-grid">
           <button type="button" class="bento-mood-btn active" data-mood="sunset"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#6D28D9,#D946EF,#F43F5E,#F59E0B);"></span>Neon Sunset</button>
+          <button type="button" class="bento-mood-btn" data-mood="neoncyber"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#0D2448,#1E56C5,#00D1FF,#00F0B5);"></span>Neon Cyber</button>
+          <button type="button" class="bento-mood-btn" data-mood="emerald"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#072E20,#10B981,#22C55E,#0D9488);"></span>Neon Emerald</button>
+          <button type="button" class="bento-mood-btn" data-mood="ocean"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#0C1E3E,#2563EB,#06B6D4,#38BDF8);"></span>Deep Ocean</button>
           <button type="button" class="bento-mood-btn" data-mood="liquidgold"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#070709,#9A9AA8,#F6F21E);"></span>Obsidian Solar</button>
           <button type="button" class="bento-mood-btn" data-mood="rose"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#7E22CE,#EC4899,#FB7185,#F97316);"></span>Magenta Pulse</button>
           <button type="button" class="bento-mood-btn" data-mood="amber"><span class="bento-mood-swatch" style="background:linear-gradient(135deg,#9333EA,#F43F5E,#F97316,#F59E0B);"></span>Golden Coral</button>
@@ -3325,6 +3356,10 @@
     if (dom['hero-title']) dom['hero-title'].textContent = title;
     if (dom['hero-artist']) dom['hero-artist'].textContent = artist;
     updateHeroStreamSourceBadge(track);
+    if (window.NessSingMode && typeof window.NessSingMode.syncTrack === 'function') {
+      const qualText = dom['hero-stream-source'] ? dom['hero-stream-source'].textContent.trim() : '';
+      window.NessSingMode.syncTrack({ title, artist, art, duration: dur, qualityLabel: qualText });
+    }
     if (dom['hero-time-dur'] && dur > 0) dom['hero-time-dur'].textContent = Logic.formatDuration(dur);
     if (dom['bottom-time-dur'] && dur > 0) dom['bottom-time-dur'].textContent = Logic.formatDuration(dur);
 
@@ -3360,9 +3395,8 @@
 
     if (animateSwap && bentoState.adaptiveCoverBg) {
       adaptMeshFromCover(art, track);
-    } else {
-      const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.sunset;
-      applyMeshPalette(palette);
+    } else if (animateSwap) {
+      reapplyActiveTheme();
     }
     updateIslandDynamicWidth((dom['di-compact-lyric'] && dom['di-compact-lyric'].textContent) || `${title} · ${artist}`);
     updateDynamicIslandVisibility();
@@ -3772,6 +3806,9 @@
     if (dom['bento-lyrics-scroll']) {
       dom['bento-lyrics-scroll'].innerHTML = '<div class="bento-lyrics-empty">Mencari lirik sinkron...</div>';
     }
+    if (window.NessSingMode && typeof window.NessSingMode.syncLyrics === 'function') {
+      window.NessSingMode.syncLyrics([], false, 'Mencari lirik sinkron...');
+    }
     if (dom['di-compact-lyric']) {
       const initialTxt = `${track.title} · ${track.artist || ''}`;
       dom['di-compact-lyric'].textContent = initialTxt;
@@ -3869,6 +3906,13 @@
         ? '<div class="bento-lyrics-empty">Lagu instrumental — nikmati alunan musiknya.</div>'
         : '<div class="bento-lyrics-empty">Lirik belum tersedia untuk lagu ini.</div>';
     }
+    if (window.NessSingMode && typeof window.NessSingMode.syncLyrics === 'function') {
+      window.NessSingMode.syncLyrics(
+        [],
+        false,
+        isConfirmedInstrumental ? 'Lagu instrumental — nikmati alunan musiknya.' : 'Lirik belum tersedia untuk lagu ini.'
+      );
+    }
     if (dom['di-lyric-prev']) dom['di-lyric-prev'].textContent = track.artist || '';
     if (dom['di-lyric-curr']) dom['di-lyric-curr'].textContent = track.title || '';
     if (dom['di-lyric-next']) {
@@ -3958,6 +4002,9 @@
     container.scrollTop = 0;
     bentoState.lyricsCurrentScrollTop = 0;
     bentoState.lyricsTargetScrollTop = null;
+    if (window.NessSingMode && typeof window.NessSingMode.syncLyrics === 'function') {
+      window.NessSingMode.syncLyrics(lines, bentoState.lyricsHasSync !== false);
+    }
   }
 
   function updateActiveInterludeVisual(container, idx, line, effectiveTime, heardAudioTime = 0, scale = 1, offset = 0) {
@@ -4090,6 +4137,9 @@
     updateIslandDynamicWidth(currText);
     syncPiPContent();
     pushOsIslandState(true);
+    if (window.NessSingMode && typeof window.NessSingMode.syncActiveIndex === 'function') {
+      window.NessSingMode.syncActiveIndex(nextIdxState);
+    }
   }
 
   // ==========================================================================
@@ -5281,6 +5331,89 @@
     });
     container.innerHTML = '';
     container.appendChild(frag);
+    bindPlaylistGridDragReorder(container);
+  }
+
+  function bindPlaylistGridDragReorder(container) {
+    if (!container || container.dataset.dragBound === '1') return;
+    container.dataset.dragBound = '1';
+    container.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('.bento-media-play-fab, button.bento-empty-import-btn')) return;
+      const card = e.target.closest('.bento-media-card[data-playlist-id]');
+      if (!card || !container.contains(card)) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let targetCard = null;
+      let insertAfter = false;
+      let suppressClick = false;
+
+      const clearMarkers = () => {
+        container.querySelectorAll('.bento-media-card').forEach((c) => {
+          c.classList.remove('is-dragging-row', 'is-drop-before', 'is-drop-after');
+        });
+      };
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 9) {
+          dragging = true;
+          suppressClick = true;
+          card.classList.add('is-dragging-row');
+        }
+        if (!dragging) return;
+        const elAt = document.elementFromPoint(ev.clientX, ev.clientY);
+        const over = elAt && elAt.closest ? elAt.closest('.bento-media-card[data-playlist-id]') : null;
+        clearMarkers();
+        card.classList.add('is-dragging-row');
+        if (over && over !== card && container.contains(over)) {
+          const rect = over.getBoundingClientRect();
+          insertAfter = ev.clientX > rect.left + rect.width / 2;
+          targetCard = over;
+          over.classList.add(insertAfter ? 'is-drop-after' : 'is-drop-before');
+        } else {
+          targetCard = null;
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        clearMarkers();
+        if (suppressClick) {
+          const cancelClick = (cev) => {
+            cev.stopImmediatePropagation();
+            cev.preventDefault();
+          };
+          container.addEventListener('click', cancelClick, { capture: true, once: true });
+          setTimeout(() => container.removeEventListener('click', cancelClick, true), 120);
+        }
+        if (dragging && targetCard) {
+          const fromId = card.dataset.playlistId;
+          const toId = targetCard.dataset.playlistId;
+          const playlists = (window.state && Array.isArray(window.state.playlists)) ? window.state.playlists : null;
+          if (playlists && fromId && toId && fromId !== toId) {
+            const fromIdx = playlists.findIndex((p) => String(p.id) === String(fromId));
+            let toIdx = playlists.findIndex((p) => String(p.id) === String(toId));
+            if (fromIdx >= 0 && toIdx >= 0) {
+              if (insertAfter) toIdx += 1;
+              const [moved] = playlists.splice(fromIdx, 1);
+              if (fromIdx < toIdx) toIdx--;
+              playlists.splice(Math.max(0, Math.min(playlists.length, toIdx)), 0, moved);
+              try { localStorage.setItem('devsize_playlists', JSON.stringify(playlists)); } catch (_) {}
+              renderUserPlaylists();
+              if (typeof window.renderPlaylistsList === 'function') window.renderPlaylistsList();
+            }
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
   }
 
   function renderUserPlaylists() {
@@ -5984,6 +6117,7 @@
     tracks.forEach((track, idx) => {
       const row = document.createElement('div');
       row.className = 'bento-track-row' + (trackKey(track) === activeKey ? ' is-active' : '');
+      row.dataset.offlineKey = track.id ? String(track.id) : `${String(track.artist || '').trim().toLowerCase()}::${String(track.title || '').trim().toLowerCase()}`;
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       const canDownload = isDownloadableTrack(track);
@@ -6023,6 +6157,9 @@
     });
     container.innerHTML = '';
     container.appendChild(frag);
+    if (window.NessOffline && typeof window.NessOffline.refreshStatusForTracks === 'function') {
+      window.NessOffline.refreshStatusForTracks(tracks);
+    }
   }
 
   function renderLikedView() {
@@ -6075,10 +6212,15 @@
   function buildQueueRowEl(track, displayIdx, opts = {}) {
     const row = document.createElement('div');
     row.className = 'bento-track-row' + (opts.isNowPlaying ? ' is-playing' : '');
+    if (opts.draggable && Number.isInteger(opts.realIdx)) {
+      row.dataset.realIdx = String(opts.realIdx);
+      row.dataset.queueDraggable = '1';
+    }
     const fullArt = getTrackArt(track);
     const thumbArt = getTrackThumb(track, 128);
     const badgeText = opts.badge || (track.platform === 'local' ? 'Lokal' : (track._isAutoplay ? 'Rekomendasi' : ''));
     row.innerHTML = `
+      ${opts.draggable ? '<button type="button" class="bento-drag-handle" title="Seret untuk ubah urutan" aria-label="Seret untuk ubah urutan">⋮⋮</button>' : ''}
       <span class="bento-track-row-num">${opts.isNowPlaying ? '▶' : displayIdx}</span>
       <img class="bento-track-row-img" src="${escapeHtml(thumbArt)}" data-orig-src="${escapeHtml(fullArt)}" data-fallback-src="${escapeHtml(DEFAULT_ART)}" alt="${escapeHtml(track.title || '')}" width="46" height="46" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
       <div class="bento-track-row-meta">
@@ -6092,7 +6234,7 @@
       if (typeof opts.onPlay === 'function') opts.onPlay();
     };
     row.addEventListener('click', (e) => {
-      if (e.target && e.target.closest('.bento-queue-rm-btn')) return;
+      if (e.target && e.target.closest('.bento-queue-rm-btn, .bento-drag-handle')) return;
       playTarget();
     });
     const rmBtn = row.querySelector('.bento-queue-rm-btn');
@@ -6103,6 +6245,68 @@
       });
     }
     return row;
+  }
+
+  function bindQueueDragReorder(container) {
+    if (!container || container.dataset.queueDragBound === '1') return;
+    container.dataset.queueDragBound = '1';
+    container.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const handle = e.target.closest('.bento-drag-handle');
+      const row = e.target.closest('.bento-track-row[data-queue-draggable="1"]');
+      if (!row || !handle || !container.contains(row)) return;
+      e.preventDefault();
+      const fromRealIdx = parseInt(row.dataset.realIdx, 10);
+      if (!Number.isInteger(fromRealIdx)) return;
+
+      let targetRow = null;
+      let insertAfter = false;
+      row.classList.add('is-dragging-row');
+
+      const clearMarkers = () => {
+        container.querySelectorAll('.bento-track-row[data-queue-draggable="1"]').forEach((r) => {
+          r.classList.remove('is-drop-before', 'is-drop-after');
+        });
+      };
+
+      const onMove = (ev) => {
+        const elAt = document.elementFromPoint(ev.clientX, ev.clientY);
+        const over = elAt && elAt.closest ? elAt.closest('.bento-track-row[data-queue-draggable="1"]') : null;
+        clearMarkers();
+        if (over && over !== row && container.contains(over)) {
+          const rect = over.getBoundingClientRect();
+          insertAfter = ev.clientY > rect.top + rect.height / 2;
+          targetRow = over;
+          over.classList.add(insertAfter ? 'is-drop-after' : 'is-drop-before');
+        } else {
+          targetRow = null;
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        row.classList.remove('is-dragging-row');
+        clearMarkers();
+        if (targetRow) {
+          const rawToIdx = parseInt(targetRow.dataset.realIdx, 10);
+          const q = window.state && Array.isArray(window.state.queue) ? window.state.queue : null;
+          if (q && Number.isInteger(rawToIdx) && rawToIdx !== fromRealIdx && q[fromRealIdx]) {
+            let destIdx = insertAfter ? rawToIdx + 1 : rawToIdx;
+            const [moved] = q.splice(fromRealIdx, 1);
+            if (fromRealIdx < destIdx) destIdx--;
+            q.splice(Math.max(0, Math.min(q.length, destIdx)), 0, moved);
+            if (typeof window.notifyQueueUpdated === 'function') window.notifyQueueUpdated();
+            else renderQueueView();
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
   }
 
   function renderQueueView() {
@@ -6182,6 +6386,23 @@
     const primaryNext = upcomingEntries.filter((e) => !e.track._isAutoplay);
     const recNext = upcomingEntries.filter((e) => e.track._isAutoplay);
 
+    const clearBtn = document.getElementById('bento-btn-clear-queue');
+    if (clearBtn) {
+      if (!clearBtn._bound) {
+        clearBtn._bound = true;
+        clearBtn.addEventListener('click', () => {
+          if (window.state && Array.isArray(window.state.queue)) {
+            const curIdx = Number.isInteger(window.state.queueIndex) ? window.state.queueIndex : -1;
+            window.state.queue.splice(Math.max(0, curIdx + 1));
+            if (typeof window.notifyQueueUpdated === 'function') window.notifyQueueUpdated();
+            else renderQueueView();
+            if (typeof window.showToast === 'function') window.showToast('Antrean berikutnya dibersihkan', 'info');
+          }
+        });
+      }
+      clearBtn.style.display = (activeTab === 'queue' && upcomingEntries.length > 0) ? 'inline-flex' : 'none';
+    }
+
     if (primaryNext.length > 0) {
       const hNext = document.createElement('div');
       hNext.className = 'bento-queue-sec-title';
@@ -6191,6 +6412,8 @@
       primaryNext.slice(0, maxVisibleQueue).forEach((entry, n) => {
         frag.appendChild(buildQueueRowEl(entry.track, n + 1, {
           removable: true,
+          draggable: true,
+          realIdx: entry.realIdx,
           badge: entry.track._isManualQueue ? 'Diputar Berikutnya' : '',
           onPlay: () => {
             if (typeof window.playTrack === 'function') {
@@ -6227,6 +6450,8 @@
       recNext.slice(0, 20).forEach((entry, n) => {
         frag.appendChild(buildQueueRowEl(entry.track, n + 1, {
           removable: true,
+          draggable: true,
+          realIdx: entry.realIdx,
           badge: 'Rekomendasi',
           onPlay: () => {
             if (typeof window.playTrack === 'function') {
@@ -6255,6 +6480,7 @@
     }
 
     container.appendChild(frag);
+    bindQueueDragReorder(container);
   }
   window.syncNessQueueUI = () => {
     syncGlobalActiveTrackNow();
@@ -6680,6 +6906,46 @@
     }
     if (dom['bottom-btn-eq']) {
       dom['bottom-btn-eq'].addEventListener('click', () => switchView('eq'));
+    }
+    const openSingOverlay = () => {
+      if (!window.NessSingMode) return;
+      const track = bentoState.activeTrack || (window.state && window.state.currentTrack) || null;
+      if (track) {
+        const qualText = dom['hero-stream-source'] ? dom['hero-stream-source'].textContent.trim() : '';
+        window.NessSingMode.syncTrack({
+          title: track.title || 'Belum Ada Lagu',
+          artist: track.artist || '',
+          art: getTrackArt(track),
+          duration: track.duration || 0,
+          qualityLabel: qualText
+        });
+      }
+      window.NessSingMode.syncLyrics(bentoState.lyricsLines || [], bentoState.lyricsHasSync !== false);
+      window.NessSingMode.syncActiveIndex(bentoState.activeLyricIdx);
+      window.NessSingMode.toggle({
+        controller: {
+          seekToLyricTime(lyricTimeSec) {
+            const audio = getAudioEl();
+            if (!audio) return;
+            bentoState.lyricsUserScrollUntil = 0;
+            const scale = getEffectiveLyricsTimeScale();
+            const offset = getEffectiveLyricsOffsetSec();
+            const seekTarget = Math.max(0, (lyricTimeSec - offset) / scale);
+            audio.currentTime = seekTarget;
+            if (audio.paused) handleTogglePlay();
+            syncActiveLyricLine(seekTarget, true);
+          },
+          onSeek(t) {
+            syncActiveLyricLine(t, true);
+          }
+        }
+      });
+    };
+    if (dom['bento-btn-expand-lyrics']) {
+      dom['bento-btn-expand-lyrics'].addEventListener('click', openSingOverlay);
+    }
+    if (dom['bottom-btn-sing']) {
+      dom['bottom-btn-sing'].addEventListener('click', openSingOverlay);
     }
 
     // Artist click -> Open rich Artist Profile view (fallback to Search)
@@ -7206,23 +7472,59 @@
     document.querySelectorAll('.bento-mood-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         bentoState.mood = btn.dataset.mood;
+        bentoState.adaptiveCoverBg = false;
+        try {
+          localStorage.setItem('ness_bento_adaptive_bg', 'false');
+          localStorage.setItem('ness_theme_color_source_v1', 'preset');
+          localStorage.setItem('ness_last_locked_color_source_v1', 'preset');
+          if (window.state && window.state.themeMode === 'auto') {
+            const targetMode = document.body.classList.contains('theme-light') ? 'light' : 'dark';
+            window.state.themeMode = targetMode;
+            localStorage.setItem('riff_theme_mode', targetMode);
+            document.querySelectorAll('.theme-mode-btn[data-theme-mode]').forEach((b) => {
+              b.classList.toggle('active', b.dataset.themeMode === targetMode);
+            });
+          }
+        } catch (_) {}
+        if (dom['pref-adaptive-bg-toggle']) dom['pref-adaptive-bg-toggle'].checked = false;
         document.querySelectorAll('.bento-mood-btn').forEach((b) => b.classList.toggle('active', b === btn));
         savePrefs();
-        const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.liquidgold || Logic.MESH_PALETTES.sunset;
-      applyMeshPalette(palette);
         applyPreferencesToDom();
       });
     });
     if (dom['pref-adaptive-bg-toggle']) {
       dom['pref-adaptive-bg-toggle'].addEventListener('change', (e) => {
-        bentoState.adaptiveCoverBg = e.target.checked;
+        const nextAdaptive = Boolean(e.target.checked);
+        bentoState.adaptiveCoverBg = nextAdaptive;
+        try {
+          localStorage.setItem('ness_bento_adaptive_bg', nextAdaptive ? 'true' : 'false');
+          if (nextAdaptive) {
+            const curSrc = localStorage.getItem('ness_theme_color_source_v1');
+            if (curSrc && curSrc !== 'cover') localStorage.setItem('ness_last_locked_color_source_v1', curSrc);
+            localStorage.setItem('ness_theme_color_source_v1', 'cover');
+            if (window.state) {
+              window.state.themeMode = 'auto';
+              localStorage.setItem('riff_theme_mode', 'auto');
+            }
+          } else {
+            const curSrc = localStorage.getItem('ness_theme_color_source_v1');
+            if (curSrc === 'cover') {
+              const prevLocked = localStorage.getItem('ness_last_locked_color_source_v1') || 'preset';
+              localStorage.setItem('ness_theme_color_source_v1', prevLocked);
+            }
+            if (window.state && window.state.themeMode === 'auto') {
+              const targetMode = document.body.classList.contains('theme-light') ? 'light' : 'dark';
+              window.state.themeMode = targetMode;
+              localStorage.setItem('riff_theme_mode', targetMode);
+            }
+          }
+          document.querySelectorAll('.theme-mode-btn[data-theme-mode]').forEach((b) => {
+            const modeVal = (window.state && window.state.themeMode) || (nextAdaptive ? 'auto' : 'dark');
+            b.classList.toggle('active', b.dataset.themeMode === modeVal);
+          });
+        } catch (_) {}
         savePrefs();
-        if (bentoState.adaptiveCoverBg && bentoState.activeTrack) {
-          adaptMeshFromCover(getTrackArt(bentoState.activeTrack), bentoState.activeTrack);
-        } else {
-          const palette = Logic.MESH_PALETTES[bentoState.mood] || Logic.MESH_PALETTES.liquidgold || Logic.MESH_PALETTES.sunset;
-      applyMeshPalette(palette);
-        }
+        reapplyActiveTheme();
       });
     }
     if (dom['pref-mesh-motion-toggle']) {
@@ -7907,6 +8209,14 @@
         return getTasteStageInfo();
       },
       refreshAdaptiveNow: () => refreshAdaptiveWallOnline(true),
+      reapplyTheme: () => reapplyActiveTheme(),
+      setAdaptiveCoverBg: (enabled, opts = {}) => {
+        bentoState.adaptiveCoverBg = Boolean(enabled);
+        try { localStorage.setItem('ness_bento_adaptive_bg', bentoState.adaptiveCoverBg ? 'true' : 'false'); } catch (_) {}
+        if (dom['pref-adaptive-bg-toggle']) dom['pref-adaptive-bg-toggle'].checked = bentoState.adaptiveCoverBg;
+        savePrefs();
+        if (!opts || !opts.skipReapply) reapplyActiveTheme();
+      },
       openSettings: (cat) => {
         if (dom['bento-drawer-backdrop']) {
           if (typeof bentoState.syncSettingsModalInputs === 'function') bentoState.syncSettingsModalInputs();
@@ -7916,6 +8226,7 @@
         }
       }
     };
+    window.NessBento = window.__NESS_DEBUG__;
   }
 
   if (document.readyState === 'loading') {

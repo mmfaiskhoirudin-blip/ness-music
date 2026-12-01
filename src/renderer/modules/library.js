@@ -2213,7 +2213,7 @@ window.HomeCache = HomeCache;
     let startScrollTop = 0;
     let lastClientY = 0;
 
-    const scrollParent = container.closest('.main-content, .rail-drawer') || container;
+    const scrollParent = container.closest('.main-content, .rail-drawer, #bento-stage, .bento-stage') || container;
 
     window.addEventListener('click', (e) => {
       if (suppressClick) {
@@ -2723,13 +2723,23 @@ window.HomeCache = HomeCache;
 
       const existingMap = new Map();
       for (const tr of (pl.tracks || [])) {
-        const key = (typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(tr) : '') || `${(tr.artist || '').trim().toLowerCase()} - ${(tr.title || '').trim().toLowerCase()}`;
-        if (key) existingMap.set(key, tr);
+        const keys = [
+          typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(tr) : '',
+          tr.spotifyId ? `sp:${tr.spotifyId}` : '',
+          `${(tr.title || '').trim().toLowerCase()}::${Number(tr.duration) || 0}`,
+          `${(tr.artist || '').trim().toLowerCase()} - ${(tr.title || '').trim().toLowerCase()}`
+        ].filter(Boolean);
+        for (const k of keys) existingMap.set(k, tr);
       }
 
       const mergedTracks = foundTracks.map(tr => {
-        const key = (typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(tr) : '') || `${(tr.artist || '').trim().toLowerCase()} - ${(tr.title || '').trim().toLowerCase()}`;
-        const old = existingMap.get(key);
+        const lookupKeys = [
+          typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(tr) : '',
+          tr.spotifyId ? `sp:${tr.spotifyId}` : '',
+          `${(tr.title || '').trim().toLowerCase()}::${Number(tr.duration) || 0}`,
+          `${(tr.artist || '').trim().toLowerCase()} - ${(tr.title || '').trim().toLowerCase()}`
+        ].filter(Boolean);
+        const old = lookupKeys.map(k => existingMap.get(k)).find(Boolean);
         if (old) {
           return { ...tr, addedAt: old.addedAt || tr.addedAt || Date.now() };
         }
@@ -2753,6 +2763,21 @@ window.HomeCache = HomeCache;
       console.warn('[SyncPlaylist] error:', err);
     }
   }
+
+  // Upgrade legacy Spotify playlists that stored "Various Artists" / random 8-char sp_ IDs on first boot
+  setTimeout(async () => {
+    try {
+      const legacyPlaylists = (state.playlists || []).filter(p =>
+        p && p.syncUrl && /spotify\.com/i.test(p.syncUrl) &&
+        Array.isArray(p.tracks) && p.tracks.some(t =>
+          t && (/^(?:various artists|unknown artist)$/i.test((t.artist || '').trim()) || /^sp_[a-z0-9]{8}$/i.test(t.id || ''))
+        )
+      );
+      for (const pl of legacyPlaylists) {
+        await syncPlaylistTracks(pl);
+      }
+    } catch (_) {}
+  }, 6000);
 
   
   setInterval(async () => {

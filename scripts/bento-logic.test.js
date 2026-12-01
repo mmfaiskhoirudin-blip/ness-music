@@ -14,6 +14,7 @@ const {
   buildDailyMixes,
   buildSpotifyQuickPicks,
   harmonizeAdaptiveMeshPalette,
+  extractPaletteFromRgbaPixels,
   getTrackSeedPalette,
   normalizeDiscoveryItems,
   extractSpeedVariantKind,
@@ -108,6 +109,53 @@ test('harmonizeAdaptiveMeshPalette and getTrackSeedPalette produce vibrant anti-
   const seed = getTrackSeedPalette({ id: 'abc123', title: 'Let It Happen', artist: 'Tame Impala' }, 'sunset');
   assert.match(seed.c1, /^#[0-9a-f]{6}$/i);
   assert.match(seed.g2, /^#[0-9a-f]{6}$/i);
+
+  assert.equal(MESH_PALETTES.neoncyber.c3, '#00D1FF');
+  assert.equal(MESH_PALETTES.emerald.c2, '#10B981');
+  assert.equal(MESH_PALETTES.ocean.c2, '#2563EB');
+
+  // Emerald green hue (~140deg) MUST preserve green instead of snapping to purple/orange
+  const greenAdapted = harmonizeAdaptiveMeshPalette([16, 185, 129], 'sunset');
+  assert.ok(greenAdapted.c2 !== MESH_PALETTES.sunset.c2);
+
+  // extractPaletteFromRgbaPixels: emerald cover
+  const emeraldPixels = new Uint8ClampedArray(24 * 24 * 4);
+  for (let i = 0; i < emeraldPixels.length; i += 4) {
+    emeraldPixels[i] = 16;
+    emeraldPixels[i + 1] = 185;
+    emeraldPixels[i + 2] = 110;
+    emeraldPixels[i + 3] = 255;
+  }
+  const emeraldRes = extractPaletteFromRgbaPixels(emeraldPixels, 24, 24);
+  assert.equal(emeraldRes.isMonochrome, false);
+  assert.ok(emeraldRes.dominantHue >= 120 && emeraldRes.dominantHue <= 170);
+
+  // extractPaletteFromRgbaPixels: cyan + coral-orange dual-hue cover
+  const dualPixels = new Uint8ClampedArray(24 * 24 * 4);
+  for (let i = 0; i < dualPixels.length; i += 4) {
+    const isCyan = (i / 4) % 2 === 0;
+    dualPixels[i] = isCyan ? 0 : 249;
+    dualPixels[i + 1] = isCyan ? 209 : 115;
+    dualPixels[i + 2] = isCyan ? 255 : 22;
+    dualPixels[i + 3] = 255;
+  }
+  const dualRes = extractPaletteFromRgbaPixels(dualPixels, 24, 24);
+  assert.equal(dualRes.isMonochrome, false);
+  const hueSep = Math.min(Math.abs(dualRes.dominantHue - dualRes.secondaryHue), 360 - Math.abs(dualRes.dominantHue - dualRes.secondaryHue));
+  assert.ok(hueSep >= 30);
+
+  // extractPaletteFromRgbaPixels: genuine monochrome B&W cover stays neutral sculptural monochrome
+  const bwPixels = new Uint8ClampedArray(24 * 24 * 4);
+  for (let i = 0; i < bwPixels.length; i += 4) {
+    const shade = (i / 4) % 2 === 0 ? 48 : 196;
+    bwPixels[i] = shade;
+    bwPixels[i + 1] = shade;
+    bwPixels[i + 2] = shade;
+    bwPixels[i + 3] = 255;
+  }
+  const bwRes = extractPaletteFromRgbaPixels(bwPixels, 24, 24);
+  assert.equal(bwRes.isMonochrome, true);
+  assert.equal(bwRes.palette.c1, '#94A3B8');
 });
 
 test('normalizeDiscoveryItems filters invalid items and deduplicates cleanly', () => {

@@ -137,7 +137,9 @@ function parseYtmSearchSuggestions(json) {
 
         const typeToken = subParts[0] || '';
         const isTypePrefix = /^(song|video|single|ep|lagu|musik)$/i.test(typeToken);
-        const rawArtist = isTypePrefix ? (subParts[1] || '') : (subParts[0] || '');
+        const rawParts = isTypePrefix ? subParts.slice(1) : subParts.slice(0);
+        const filteredParts = rawParts.filter((p) => !(/\b(plays|views|diputar|kali|streams|listening|ditonton)\b|^\d+(?:[.,]\d+)?\s*[KMB]$/i.test(p) || /^\d+:\d{2}$/.test(p)));
+        const rawArtist = filteredParts[0] || '';
         const artist = rawArtist.replace(/\s*-\s*topic$/i, '').trim() || 'Artis';
         const playsPart = subParts.find((p) => /\b(plays|views|diputar|kali|streams)\b/i.test(p)) || '';
 

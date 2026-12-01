@@ -48,8 +48,26 @@ function foldText(str) {
   return s.replace(/[\u0391-\u03C7\u0410-\u0445]/g, (ch) => HOMOGLYPH_MAP[ch] || ch);
 }
 
+/**
+ * Normalizes stylized leetspeak/punctuation inside words while leaving normal
+ * punctuation & standalone numbers (years, track numbers) untouched.
+ * Examples: "L!!!!ght" -> "Light", "P!nk" -> "Pink", "Ke$ha" -> "Kesha", "$uicideboy$" -> "suicideboys".
+ */
+function foldStylizedWords(str) {
+  const s = foldText(str);
+  if (!s) return s;
+  return s
+    .replace(/([A-Za-z])[!|]+([A-Za-z])/g, '$1i$2')
+    .replace(/([A-Za-z])@([A-Za-z])/g, '$1a$2')
+    .replace(/(^|\s)@([A-Za-z]{2,})/g, '$1a$2')
+    .replace(/([A-Za-z])\$+([A-Za-z])/g, '$1s$2')
+    .replace(/(^|[\s([{"'])\$+([A-Za-z]{2,})/g, '$1s$2')
+    .replace(/([A-Za-z]{2,})\$+(?=$|[\s)\]}"',.!?])/g, '$1s')
+    .replace(/([A-Za-z])3([A-Za-z])/g, '$1e$2');
+}
+
 function normalizeTokenText(str) {
-  return foldText(str)
+  return foldStylizedWords(str)
     .replace(/ё/gi, 'е')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -272,17 +290,85 @@ function artistHasOverlap(reqArtist, candArtist, candTitle) {
   return { checked: true, matched: false, channelMatched: false, ratio: 0 };
 }
 
+const EXTRA_TITLE_IGNORED_WORDS = new Set([
+  'official', 'audio', 'video', 'music', 'lyrics', 'lyric', 'lirik', 'terjemahan',
+  'mv', 'm', 'v', 'hd', 'hq', '4k', 'uhd', 'ver', 'version', 'single', 'album',
+  'ep', 'lp', 'remaster', 'remastered', 'explicit', 'clean', 'uncensored',
+  'original', 'studio', 'track', 'song', 'full', 'topic', 'vevo', 'records',
+  'visualizer', 'visualiser', 'clip', 'sub', 'indo', 'eng', 'subtitles', 'ost'
+]);
+
+const NON_MUSIC_MEDIA_RE = /\b(?:cinematic\s*trailer|official\s*trailer|launch\s*trailer|teaser\s*trailer|story\s*teaser|character\s*demo|boss\s*theme\s*showcase|collected\s*miscellany|version\s*\d+(?:\.\d+)?\s*(?:trailer|pv|teaser)|trailer|teaser|cutscene|gameplay|walkthrough|reaction|review)\b/i;
+
+function isWordBoundaryMatch(cFull, cWords, tok) {
+  if (!tok) return false;
+  if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(tok)) {
+    return cFull.includes(tok);
+  }
+  for (const w of cWords) {
+    if (w === tok) return true;
+    if (tok.length >= 4 && (w === `${tok}s` || tok === `${w}s` || w === `${tok}es` || tok === `${w}es`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function titleCoreOverlapRatio(reqTitle, candTitle, candArtist = '') {
   const reqTokens = extractCoreTitleTokens(reqTitle);
   if (reqTokens.length === 0) return 1;
   const cFull = normalizeTokenText(`${candTitle || ''} ${candArtist || ''}`);
   if (!cFull) return 0;
+  const cWords = cFull.split(' ').filter(Boolean);
   const cCompact = cFull.replace(/\s+/g, '');
+  const reqJoined = reqTokens.join('');
+  if (reqTokens.length >= 2 && reqJoined.length >= 6 && cCompact.includes(reqJoined)) {
+    return 1;
+  }
   let hits = 0;
   for (const tok of reqTokens) {
-    if (cFull.includes(tok) || (tok.length >= 3 && cCompact.includes(tok))) hits++;
+    if (isWordBoundaryMatch(cFull, cWords, tok)) hits++;
   }
   return hits / reqTokens.length;
+}
+
+function extractUnexpectedCandTokens(reqTitle, reqArtist, candTitle) {
+  let cleanCand = String(candTitle || '')
+    .replace(/\s*[\(\[][^)\]]*[\)\]]\s*/g, ' ')
+    .replace(/\b(?:feat\.?|ft\.?|featuring)\s+[^-|–—]+?(?=\s*[-–—|])/gi, ' ')
+    .replace(/\s*(?:feat\.?|ft\.?|featuring)\s+.+$/i, ' ');
+  // If formatted as "Artist - Song", prefer analyzing the title side when reqTitle tokens match it cleanly
+  const dashParts = cleanCand.split(/\s+[-–—]\s+/);
+  if (dashParts.length === 2) {
+    const reqSet = new Set(extractCoreTitleTokens(reqTitle));
+    const p0Hits = normalizeTokenText(dashParts[0]).split(' ').filter((w) => reqSet.has(w)).length;
+    const p1Hits = normalizeTokenText(dashParts[1]).split(' ').filter((w) => reqSet.has(w)).length;
+    if (p1Hits > p0Hits && p1Hits > 0) cleanCand = dashParts[1];
+    else if (p0Hits > p1Hits && p0Hits > 0) cleanCand = dashParts[0];
+  }
+  const candWords = normalizeTokenText(cleanCand).split(' ').filter((w) => w.length >= 2);
+  if (candWords.length === 0) return [];
+
+  const reqTitleWords = new Set(normalizeTokenText(reqTitle).split(' ').filter(Boolean));
+  const reqArtistWords = new Set(normalizeTokenText(reqArtist).split(' ').filter(Boolean));
+
+  const unexpected = [];
+  for (const w of candWords) {
+    if (/^(?:19|20)\d{2}$/.test(w)) continue;
+    if (TITLE_STOPWORDS.has(w) || ARTIST_STOPWORDS.has(w) || EXTRA_TITLE_IGNORED_WORDS.has(w)) continue;
+    if (reqTitleWords.has(w) || reqArtistWords.has(w)) continue;
+    let inflected = false;
+    if (w.length >= 4) {
+      for (const rw of reqTitleWords) {
+        if (w === `${rw}s` || rw === `${w}s` || w === `${rw}es` || rw === `${w}es`) {
+          inflected = true;
+          break;
+        }
+      }
+    }
+    if (!inflected) unexpected.push(w);
+  }
+  return unexpected;
 }
 
 /**
@@ -320,6 +406,21 @@ function verifyCandidateMatchesTarget({
   const artCheck = artistHasOverlap(reqArtist, candArtist, candTitle);
   if (artCheck.checked && !artCheck.matched) {
     return { ok: false, reason: 'artist_mismatch', coreRatio };
+  }
+
+  // 2b. Guard against trailers / cutscenes / previews and unrequested extra core title words
+  // (e.g. "L!!!!ght" vs "SAVING LIGHT - 3.0 Cinematic Trailer", or "All Night" vs "Party All Night")
+  const rawReqAllCheck = foldText(`${reqTitle} ${reqArtist}`);
+  const rawCandAllCheck = foldText(`${candTitle} ${candArtist}`);
+  if (NON_MUSIC_MEDIA_RE.test(rawCandAllCheck) && !NON_MUSIC_MEDIA_RE.test(rawReqAllCheck)) {
+    return { ok: false, reason: 'unwanted_non_music_media', coreRatio };
+  }
+  const unexpectedWords = extractUnexpectedCandTokens(reqTitle, reqArtist, candTitle);
+  if (
+    (reqCoreTokens.length <= 2 && unexpectedWords.length >= 1) ||
+    (reqCoreTokens.length >= 3 && unexpectedWords.length >= Math.max(2, Math.ceil(reqCoreTokens.length * 0.8)))
+  ) {
+    return { ok: false, reason: 'extra_title_words', unexpectedWords, coreRatio };
   }
 
   // 3. Producer beats, AI covers, keyboard/instrument covers, & unrequested speed/muffled edits guard
@@ -513,6 +614,7 @@ function purgeUnverifiedLegacyCacheFiles(cacheDir, trackMetadataIndex) {
 
 module.exports = {
   foldText,
+  foldStylizedWords,
   normalizeTokenText,
   extractYtId,
   normalizePlatform,

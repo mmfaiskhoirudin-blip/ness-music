@@ -263,3 +263,64 @@ test('verifyCandidateMatchesTarget blocks third-party impostors, producer beats,
   });
   assert.equal(djLaBeatCheck.ok, true);
 });
+
+test('foldStylizedWords and verifyCandidateMatchesTarget prevent stylized, substring, extra-word, and trailer mismatches', () => {
+  assert.equal(streamMatcher.foldStylizedWords('L!!!!ght'), 'Light');
+  assert.equal(streamMatcher.foldStylizedWords('P!nk'), 'Pink');
+  assert.equal(streamMatcher.foldStylizedWords('Ke$ha'), 'Kesha');
+  assert.equal(streamMatcher.foldStylizedWords('$uicideboy$'), 'suicideboys');
+  assert.equal(streamMatcher.foldStylizedWords('NXGHT!'), 'NXGHT!');
+
+  // Stylized L!!!!ght MUST reject SAVING LIGHT trailer & accept real Art Track
+  const savingLightTrailer = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'SAVING LIGHT - Wuthering Waves 3.0 Cinematic Trailer',
+    candArtist: 'Wuthering Waves',
+    candDuration: 282,
+    reqTitle: 'L!!!!ght',
+    reqArtist: 'Wuthering Waves, Meredith Bull',
+    reqDuration: 189
+  });
+  assert.equal(savingLightTrailer.ok, false);
+
+  const realLightTrack = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'L!!!!ght',
+    candArtist: 'Wuthering Waves - Topic',
+    candDuration: 189,
+    reqTitle: 'L!!!!ght',
+    reqArtist: 'Wuthering Waves, Meredith Bull',
+    reqDuration: 189
+  });
+  assert.equal(realLightTrack.ok, true);
+
+  // Word-boundary & extra-word checks
+  const partyAllNight = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Party All Night',
+    candArtist: 'Some Artist',
+    candDuration: 200,
+    reqTitle: 'All Night',
+    reqArtist: 'Some Artist',
+    reqDuration: 200
+  });
+  assert.equal(partyAllNight.ok, false);
+  assert.equal(partyAllNight.reason, 'extra_title_words');
+
+  const vacationWrong = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Vacation Bible School',
+    candArtist: 'Ayesha Erotica',
+    candDuration: 175,
+    reqTitle: 'Vacation',
+    reqArtist: 'Damon Empero, Veronica',
+    reqDuration: 187
+  });
+  assert.equal(vacationWrong.ok, false);
+
+  const vacationRight = streamMatcher.verifyCandidateMatchesTarget({
+    candTitle: 'Vacation (feat. Veronica)',
+    candArtist: 'Damon Empero',
+    candDuration: 187,
+    reqTitle: 'Vacation',
+    reqArtist: 'Damon Empero, Veronica',
+    reqDuration: 187
+  });
+  assert.equal(vacationRight.ok, true);
+});

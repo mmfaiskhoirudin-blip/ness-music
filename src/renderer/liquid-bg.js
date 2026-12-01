@@ -147,7 +147,9 @@
       float ribbonCrest = pow(1.0 - abs(silkWaveA), 3.2) * 0.34 + pow(1.0 - abs(silkWaveB), 3.6) * 0.24;
       float ribbonValley = smoothstep(-0.8, 0.8, silkWaveA * 0.6 + silkWaveB * 0.4);
       col = mix(col * 0.80, col * 1.06, ribbonValley);
-      col += mix(vec3(0.76, 0.62, 1.0), vec3(1.0, 0.86, 0.56), sweepX) * ribbonCrest * 0.48;
+      vec3 ribbonHiA = mix(uC1, vec3(1.0), 0.42);
+      vec3 ribbonHiB = mix(uC4, vec3(1.0), 0.46);
+      col += mix(ribbonHiA, ribbonHiB, sweepX) * ribbonCrest * 0.48;
 
       // Apply saturation control (0 = studio monochrome, 1 = full chroma)
       float gray = dot(col, vec3(0.299, 0.587, 0.114));
@@ -157,7 +159,7 @@
       float topHotspot = 1.0 - smoothstep(0.06, 1.08, length((uv - vec2(0.48, 0.84)) * vec2(0.95, 1.25)));
 
       // Dark obsidian studio blend vs Daylight luminous frosted pastel blend
-      vec3 deepBase = mix(vec3(0.052, 0.028, 0.092), uC1 * 0.22, 0.46 * satScale);
+      vec3 deepBase = mix(vec3(0.032, 0.036, 0.048), uC1 * 0.24, 0.52 * satScale);
       float lift = clamp((0.18 + verticalGlow * 0.74 + topHotspot * 0.24) * glowBoost * brightScale, 0.10, 1.15);
       vec3 darkCol = mix(deepBase, col * glowBoost * brightScale, clamp(lift, 0.0, 1.0));
       darkCol += neonSweep * topHotspot * 0.14 * glowBoost * satScale;
@@ -568,6 +570,9 @@
     },
     isActive() {
       return isActive;
+    },
+    isPaused() {
+      return userPaused;
     },
     getState() {
       return {

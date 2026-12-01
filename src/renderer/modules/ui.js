@@ -4981,7 +4981,30 @@ function bindCoverHoldZoom(wrapEl) {
       btn.addEventListener('click', () => {
         state.themeMode = btn.dataset.themeMode;
         localStorage.setItem('riff_theme_mode', state.themeMode);
+        const isAuto = state.themeMode === 'auto';
+        try {
+          localStorage.setItem('ness_bento_adaptive_bg', isAuto ? 'true' : 'false');
+          if (isAuto) {
+            const curSrc = localStorage.getItem('ness_theme_color_source_v1');
+            if (curSrc && curSrc !== 'cover') localStorage.setItem('ness_last_locked_color_source_v1', curSrc);
+            localStorage.setItem('ness_theme_color_source_v1', 'cover');
+          } else {
+            const curSrc = localStorage.getItem('ness_theme_color_source_v1');
+            if (curSrc === 'cover') {
+              const prevLocked = localStorage.getItem('ness_last_locked_color_source_v1') || 'preset';
+              localStorage.setItem('ness_theme_color_source_v1', prevLocked);
+            }
+          }
+        } catch (_) {}
+        const toggle = document.getElementById('pref-adaptive-bg-toggle');
+        if (toggle) toggle.checked = isAuto;
         updateThemeFromState();
+        if (window.NessBento && typeof window.NessBento.setAdaptiveCoverBg === 'function') {
+          window.NessBento.setAdaptiveCoverBg(isAuto);
+        }
+        if (window.NessThemeBridge && typeof window.NessThemeBridge.syncThemeUniforms === 'function') {
+          window.NessThemeBridge.syncThemeUniforms({ mode: isAuto ? 'dark' : state.themeMode });
+        }
       });
     });
   }

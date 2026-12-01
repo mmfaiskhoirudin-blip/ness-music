@@ -1807,8 +1807,15 @@ function isPoisonedSavedSource(savedSrc, reqPlatform, reqTitle, reqArtist) {
   const savedPlat = String(savedSrc.platform || (savedSrc.sourceMeta && savedSrc.sourceMeta.platform) || '').toLowerCase();
   const savedTitle = String((savedSrc.sourceMeta && savedSrc.sourceMeta.title) || '');
   const savedArtist = String((savedSrc.sourceMeta && savedSrc.sourceMeta.artist) || '');
-  if (savedTitle && isBadFallbackCandidateTitle(`${savedTitle} ${savedArtist}`, reqTitle, reqArtist)) {
-    return true;
+  if (savedTitle && reqTitle) {
+    const check = streamMatcher.verifyCandidateMatchesTarget({
+      candTitle: savedTitle,
+      candArtist: savedArtist,
+      reqTitle,
+      reqArtist,
+      isBadTitleFn: isBadFallbackCandidateTitle
+    });
+    if (!check.ok) return true;
   }
   if (!savedTitle && /\b(?:slowed|reverbed|reverb|sped\s*up|speed\s*up|nightcore)\b/i.test(String(reqTitle || ''))) {
     return true;
@@ -4251,6 +4258,7 @@ async function ytmusicSearch(query, options = {}) {
     if (songs && songs.length > 0) {
       if (limit > 0) songs = songs.slice(0, limit);
       return songs.map(s => {
+        const isTopicChannel = /\s-\s*topic\b/i.test(s.artist || '');
         const artist = stripYoutubeTopic(s.artist);
         ytArtistCache.set(s.id, artist);
         return {
@@ -4261,7 +4269,8 @@ async function ytmusicSearch(query, options = {}) {
           duration: s.duration || 180,
           thumbnail: s.thumbnail || `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`,
           url: `https://www.youtube.com/watch?v=${s.id}`,
-          platform: 'youtube',
+          platform: 'ytmusic',
+          isTopicChannel,
           isExplicit: !!s.isExplicit
         };
       });
@@ -5600,7 +5609,7 @@ function scoreImportedCandidate(targetTitle, targetArtist, targetDur, cand) {
       score -= 58;
     } else if (!wantsLyricVideo && /\b(?:lyrics?\s*video|terjemahan|sub\s*indo|lirik\s*dan|dan\s*terjemahan|lirik\s*lagu|color\s*coded)\b/i.test(`${cand.title || ''} ${cand.artist || ''}`)) {
       score -= 48;
-    } else if (/\b(?:official\s*audio|\baudio\b)\b/i.test(cand.title || '') || /\s-\s*topic\b/i.test(cand.artist || '')) {
+    } else if (cand.isTopicChannel || /\b(?:official\s*audio|\baudio\b)\b/i.test(cand.title || '') || /\s-\s*topic\b/i.test(cand.artist || '')) {
       score += 26;
     }
   }
@@ -5622,7 +5631,7 @@ function scoreImportedCandidate(targetTitle, targetArtist, targetDur, cand) {
 }
 
 function makeCleanSearchQuery(artist, title) {
-  const cleanA = String(artist || '')
+  const cleanA = streamMatcher.foldStylizedWords(String(artist || ''))
     .replace(/\s*-\s*Topic$/i, '')
     .replace(/\bVEVO$/i, '')
     .split(/[,;&\/]|feat\.?|ft\.?/i)[0]
@@ -5630,7 +5639,7 @@ function makeCleanSearchQuery(artist, title) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  const cleanT = stripBracketTranslation(String(title || ''))
+  const cleanT = streamMatcher.foldStylizedWords(stripBracketTranslation(String(title || '')))
     .replace(/\s*[\(\[]\s*(?:feat\.?|ft\.?|prod\.?|featuring)[^)]*[\)\]]/gi, '')
     .replace(/\s*[\(\[]\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyrics?\s*video|lyrics?|visualizer|hd|hq|4k|mv|clip)\s*[\)\]]/gi, '')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -5641,13 +5650,119 @@ function makeCleanSearchQuery(artist, title) {
 }
 
 const canonicalDurationCache = new Map();
-async function resolveCanonicalArtistForGenericTrack(title, duration = 0) {
-  if (!title) return '';
+const catalogIsrcMetaCache = new Map();
+
+function normalizeSpotifyEntityId(rawId) {
+  const s = String(rawId || '').trim().replace(/^sp_/i, '');
+  return /^[A-Za-z0-9]{22}$/.test(s) ? s : '';
+}
+
+async function fetchSpotifyTrackEmbedMeta(rawSpotifyId) {
+  const spId = normalizeSpotifyEntityId(rawSpotifyId);
+  if (!spId) return null;
   try {
-    const cleanT = String(title).replace(/\s*[\(\[][^)\]]*[\)\]]/g, ' ').trim() || String(title).trim();
-    const res = await httpGetJson(`https://api.deezer.com/search/track?q=${encodeURIComponent(cleanT)}&limit=8`, 1800);
+    const emb = await fetchSpotifyEmbedByKind('track', spId, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36');
+    if (!emb || emb.status !== 200 || !emb.body) return null;
+    const m = emb.body.match(/<script\s+id="__NEXT_DATA__"\s+type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) return null;
+    const json = JSON.parse(m[1]);
+    const entity = json?.props?.pageProps?.state?.data?.entity;
+    if (!entity) return null;
+    const artists = Array.isArray(entity.artists)
+      ? entity.artists.map(a => a?.name || a?.profile?.name).filter(Boolean)
+      : [];
+    const artist = artists.join(', ') || String(entity.subtitle || '').trim();
+    const duration = typeof entity.duration === 'number' ? Math.round(entity.duration / 1000) : 0;
+    return {
+      title: String(entity.name || entity.title || '').trim(),
+      artist,
+      duration
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchCatalogIsrcAndMeta(title, artist = '', duration = 0) {
+  if (!title) return null;
+  const cacheKey = `${streamMatcher.normalizeTokenText(artist)}::${streamMatcher.normalizeTokenText(title)}`;
+  if (catalogIsrcMetaCache.has(cacheKey)) return catalogIsrcMetaCache.get(cacheKey);
+  try {
+    const foldedTitle = streamMatcher.foldStylizedWords(String(title))
+      .replace(/\s*[\(\[][^)\]]*[\)\]]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || String(title).trim();
+    const primaryArtist = streamMatcher.isGenericArtist(artist)
+      ? ''
+      : streamMatcher.foldStylizedWords(String(artist)).split(/[,;&\/]|feat\.?|ft\.?/i)[0].trim();
+    const q = `${primaryArtist} ${foldedTitle}`.trim();
+    const res = await httpGetJson(`https://api.deezer.com/search/track?q=${encodeURIComponent(q)}&limit=8`, 2200);
     const list = Array.isArray(res?.data) ? res.data : [];
     const targetDur = (Number(duration) > 25 && Math.round(Number(duration)) !== 228) ? Number(duration) : 0;
+    let best = null;
+    let bestScore = -999;
+    for (const item of list) {
+      const cArt = item?.artist?.name ? String(item.artist.name).trim() : '';
+      const cTit = item?.title ? String(item.title).trim() : '';
+      if (!cArt || !cTit || streamMatcher.isGenericArtist(cArt)) continue;
+      if (isBadFallbackCandidateTitle(`${cTit} ${cArt}`, title, primaryArtist)) continue;
+      const check = primaryArtist
+        ? streamMatcher.verifyCandidateMatchesTarget({ candTitle: cTit, candArtist: cArt, candDuration: item.duration, reqTitle: title, reqArtist: primaryArtist, reqDuration: targetDur, isBadTitleFn: isBadFallbackCandidateTitle })
+        : { ok: streamMatcher.titleCoreOverlapRatio(title, cTit, '') >= 0.75 };
+      if (!check.ok) continue;
+      let sc = streamMatcher.titleCoreOverlapRatio(title, cTit, '') * 60;
+      if (item.isrc) sc += 15;
+      if (targetDur > 0 && Number(item.duration) > 20) {
+        const diff = Math.abs(targetDur - Number(item.duration));
+        if (diff <= 5) sc += 35;
+        else if (diff <= 15) sc += 14;
+        else if (diff > 55) sc -= 50;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = item;
+      }
+    }
+    let out = null;
+    if (best && bestScore >= 40) {
+      let isrc = best.isrc ? String(best.isrc).trim() : '';
+      if (!isrc && best.id) {
+        const detail = await httpGetJson(`https://api.deezer.com/track/${encodeURIComponent(best.id)}`, 1800).catch(() => null);
+        if (detail && detail.isrc) isrc = String(detail.isrc).trim();
+      }
+      out = {
+        id: best.id,
+        title: String(best.title || '').trim(),
+        artist: String(best.artist?.name || '').trim(),
+        duration: Number(best.duration) > 20 ? Math.round(Number(best.duration)) : 0,
+        isrc
+      };
+    }
+    if (catalogIsrcMetaCache.size > 400) catalogIsrcMetaCache.clear();
+    catalogIsrcMetaCache.set(cacheKey, out);
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveCanonicalArtistForGenericTrack(title, duration = 0, extra = null) {
+  if (!title) return '';
+  try {
+    if (extra && extra.trackId) {
+      const spMeta = await fetchSpotifyTrackEmbedMeta(extra.trackId);
+      if (spMeta && spMeta.artist && !streamMatcher.isGenericArtist(spMeta.artist)) {
+        return spMeta.artist;
+      }
+    }
+    const cleanT = streamMatcher.foldStylizedWords(String(title))
+      .replace(/\s*[\(\[][^)\]]*[\)\]]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || String(title).trim();
+    const res = await httpGetJson(`https://api.deezer.com/search/track?q=${encodeURIComponent(cleanT)}&limit=10`, 2000);
+    const list = Array.isArray(res?.data) ? res.data : [];
+    const targetDur = (Number(duration) > 25 && Math.round(Number(duration)) !== 228) ? Number(duration) : 0;
+    const coverHexMatch = String(extra?.cover || '').match(/\/image\/([a-f0-9]{20,})/i);
     let bestArtist = '';
     let bestScore = -999;
     for (const item of list) {
@@ -5656,20 +5771,25 @@ async function resolveCanonicalArtistForGenericTrack(title, duration = 0) {
       if (!cArt || !cTit || streamMatcher.isGenericArtist(cArt)) continue;
       if (isBadFallbackCandidateTitle(`${cTit} ${cArt}`, title, '')) continue;
       const coreRatio = streamMatcher.titleCoreOverlapRatio(title, cTit, '');
-      if (coreRatio < 0.6) continue;
+      if (coreRatio < 0.72) continue;
+      const check = streamMatcher.verifyCandidateMatchesTarget({ candTitle: cTit, candArtist: cArt, reqTitle: title, reqArtist: '', isBadTitleFn: isBadFallbackCandidateTitle });
+      if (!check.ok) continue;
       let sc = coreRatio * 60;
       if (targetDur > 0 && Number(item.duration) > 20) {
         const diff = Math.abs(targetDur - Number(item.duration));
-        if (diff <= 6) sc += 30;
-        else if (diff <= 25) sc += 12;
+        if (diff <= 5) sc += 32;
+        else if (diff <= 15) sc += 14;
         else if (diff > 55) sc -= 50;
+      }
+      if (coverHexMatch && item.album?.md5_image && coverHexMatch[1].includes(item.album.md5_image.slice(0, 8))) {
+        sc += 20;
       }
       if (sc > bestScore) {
         bestScore = sc;
         bestArtist = cArt;
       }
     }
-    return bestScore >= 35 ? bestArtist : '';
+    return bestScore >= 40 ? bestArtist : '';
   } catch (_) {
     return '';
   }
@@ -5773,13 +5893,24 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
   }
 
   if (!hasExplicitSource && streamMatcher.isGenericArtist(artist) && title) {
-    const resolvedArt = await resolveCanonicalArtistForGenericTrack(title, duration);
+    const resolvedArt = await resolveCanonicalArtistForGenericTrack(title, duration, { trackId: cleanId, cover: thumbnail });
     if (resolvedArt) artist = resolvedArt;
   }
 
+  let catalogIsrc = '';
   // Neutralize legacy Spotify-import dummy placeholder duration (228s on 85%+ of old imported tracks)
-  // and resolve true official catalog duration from Deezer when available.
+  // and resolve true official catalog duration + ISRC from Deezer when available.
   duration = Number(duration) || 0;
+  if (!hasExplicitSource && title) {
+    const isrcMeta = await fetchCatalogIsrcAndMeta(title, artist, duration).catch(() => null);
+    if (isrcMeta) {
+      if (isrcMeta.isrc) catalogIsrc = isrcMeta.isrc;
+      if (streamMatcher.isGenericArtist(artist) && isrcMeta.artist) artist = isrcMeta.artist;
+      if (streamMatcher.isLikelyPlaceholderDuration(duration, { hasExplicitSource, cleanId }) && isrcMeta.duration > 20) {
+        duration = isrcMeta.duration;
+      }
+    }
+  }
   if (!hasExplicitSource && streamMatcher.isLikelyPlaceholderDuration(duration, { hasExplicitSource, cleanId })) {
     const canonDur = await fetchCanonicalCatalogDuration(title, artist);
     duration = canonDur || 0;
@@ -6253,7 +6384,11 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
           : null;
 
         const ytCandidateResolution = (async () => {
-          const ytmHits = await ytmusicSearch(searchQ, { timeoutMs: 3200, maxRetries: 0, fallback: false }).catch(() => []);
+          const [ytmQueryHits, ytmIsrcHits] = await Promise.all([
+            ytmusicSearch(searchQ, { timeoutMs: 3200, maxRetries: 0, fallback: false }).catch(() => []),
+            catalogIsrc ? ytmusicSearch(catalogIsrc, { timeoutMs: 2600, maxRetries: 0, fallback: false }).catch(() => []) : Promise.resolve([])
+          ]);
+          const ytmHits = [...(ytmIsrcHits || []), ...(ytmQueryHits || [])];
           const isVariantReq = /\b(?:slowed|reverbed|reverb|sped\s*up|speed\s*up|nightcore|daycore|8d|mashup)\b/i.test(`${title || ''} ${searchQ || ''}`);
           const strictFilter = (cand) => streamMatcher.verifyCandidateMatchesTarget({
             candTitle: cand.title,
@@ -9711,6 +9846,8 @@ const TOKEN_PROTECTED_ROUTES = new Set([
   '/api/library-update',
   '/api/library-remove',
   '/api/offline-library',
+  '/api/offline-status',
+  '/api/offline-download-track',
   '/api/offline-delete',
   '/api/clear-offline-library',
   '/api/save-custom-lyrics',
@@ -10557,12 +10694,22 @@ async function fetchFullSpotifyPlaylist(playlistId, accessToken) {
   if (offset < total) throw new Error('Incomplete Pathfinder playlist');
   const tracks = items.map(it => {
     const t = it?.itemV2?.data || it?.item?.data || {};
-    const artists = (t.albumOfTrack?.artists?.items || []).map(a => a.profile?.name).filter(Boolean);
+    const trackArtists = (t.artists?.items || t.firstArtist?.items || t.otherArtists?.items || [])
+      .map(a => a?.profile?.name || a?.name).filter(Boolean);
+    const albumArtists = (t.albumOfTrack?.artists?.items || []).map(a => a?.profile?.name || a?.name).filter(Boolean);
+    const artists = trackArtists.length ? trackArtists : albumArtists;
     const durationMs = t.trackDuration?.totalMilliseconds || t.duration?.totalMilliseconds || t.duration_ms;
     const duration = typeof durationMs === 'number' ? Math.round(durationMs / 1000) : 0;
     const sources = t.albumOfTrack?.coverArt?.sources || [];
     const cover = sources.length ? sources[sources.length - 1].url : '';
+    const uriMatch = String(t.uri || '').match(/spotify:track:([A-Za-z0-9]{22})/);
+    const spotifyId = uriMatch ? uriMatch[1] : '';
     return {
+      id: spotifyId ? `sp_${spotifyId}` : undefined,
+      spotifyId: spotifyId || undefined,
+      spotifyUrl: spotifyId ? `https://open.spotify.com/track/${spotifyId}` : undefined,
+      platform: 'spotify',
+      album: String(t.albumOfTrack?.name || '').trim() || undefined,
       title: (t.name || '').trim(),
       artist: artists.join(', '),
       duration,
@@ -10601,7 +10748,13 @@ async function trySpotifyWebApi(playlistId) {
         const t = it?.item || it?.track || it || {};
         const imgs = t.album?.images || [];
         const cover = imgs.length ? imgs[0].url : '';
+        const spId = t.id && /^[A-Za-z0-9]{22}$/.test(String(t.id)) ? String(t.id) : '';
         return {
+          id: spId ? `sp_${spId}` : undefined,
+          spotifyId: spId || undefined,
+          spotifyUrl: t.external_urls?.spotify || (spId ? `https://open.spotify.com/track/${spId}` : undefined),
+          platform: 'spotify',
+          album: t.album?.name || undefined,
           title: t.name || '',
           artist: Array.isArray(t.artists) ? t.artists.map(a => a.name).join(', ') : '',
           duration: t.duration_ms ? Math.round(t.duration_ms / 1000) : undefined,
@@ -10784,7 +10937,13 @@ async function handleSpotifyImport(req, res, inputUrl) {
         tracks = entity.trackList.slice(0, 100).map(t => {
           const duration = typeof t.duration === 'number' ? Math.round(t.duration / 1000) : (typeof t.duration_ms === 'number' ? Math.round(t.duration_ms / 1000) : 0);
           const trackCover = t.image || t.coverArt?.sources?.[0]?.url || '';
+          const uriMatch = String(t.uri || t.uid || '').match(/spotify:track:([A-Za-z0-9]{22})/);
+          const spId = uriMatch ? uriMatch[1] : '';
           return {
+            id: spId ? `sp_${spId}` : undefined,
+            spotifyId: spId || undefined,
+            spotifyUrl: spId ? `https://open.spotify.com/track/${spId}` : undefined,
+            platform: 'spotify',
             title: (t.title || t.name || '').trim(),
             artist: (t.subtitle || t.artist || '').trim(),
             duration,
@@ -10801,7 +10960,10 @@ async function handleSpotifyImport(req, res, inputUrl) {
           if (Array.isArray(node)) { for (const item of node) walk(item); return; }
           const uri = typeof node.uri === 'string' ? node.uri : '';
           const title = node.title || node.name;
-          const subtitle = node.subtitle || node.artist || (Array.isArray(node.artists) ? node.artists.map(a => typeof a === 'string' ? a : (a.name || a.profile?.name)).filter(Boolean).join(', ') : (node.albumOfTrack?.artists?.items || []).map(a => a.profile?.name).filter(Boolean).join(', '));
+          const trackArt = Array.isArray(node.artists)
+            ? node.artists.map(a => typeof a === 'string' ? a : (a.name || a.profile?.name)).filter(Boolean).join(', ')
+            : (node.artists?.items || []).map(a => a?.profile?.name || a?.name).filter(Boolean).join(', ');
+          const subtitle = node.subtitle || node.artist || trackArt || (node.albumOfTrack?.artists?.items || []).map(a => a.profile?.name).filter(Boolean).join(', ');
           const duration = node.duration?.totalMilliseconds || node.trackDuration?.totalMilliseconds || node.duration_ms || (typeof node.duration === 'number' ? node.duration : 0);
           if (title && typeof title === 'string' && (subtitle || uri.startsWith('spotify:track:')) && (uri.startsWith('spotify:track:') || node.entityType === 'track' || duration)) {
             const key = `${title}__${subtitle || ''}`;
@@ -10809,7 +10971,19 @@ async function handleSpotifyImport(req, res, inputUrl) {
               seen.add(key);
               const durSec = typeof duration === 'number' ? (duration > 1000 ? Math.round(duration / 1000) : Math.round(duration)) : 0;
               const trackCover = node.image || node.coverArt?.sources?.[0]?.url || '';
-              tracks.push({ title: title.trim(), artist: typeof subtitle === 'string' ? subtitle.trim() : '', duration: durSec, thumbnail: trackCover, cover: trackCover });
+              const uriMatch = uri.match(/spotify:track:([A-Za-z0-9]{22})/);
+              const spId = uriMatch ? uriMatch[1] : '';
+              tracks.push({
+                id: spId ? `sp_${spId}` : undefined,
+                spotifyId: spId || undefined,
+                spotifyUrl: spId ? `https://open.spotify.com/track/${spId}` : undefined,
+                platform: 'spotify',
+                title: title.trim(),
+                artist: typeof subtitle === 'string' ? subtitle.trim() : '',
+                duration: durSec,
+                thumbnail: trackCover,
+                cover: trackCover
+              });
             }
             return;
           }
@@ -14675,6 +14849,174 @@ async function requestHandler(req, res) {
       cachedId,
       streamUrl: cachedFile ? `http://127.0.0.1:${ACTIVE_PORT}/api/local-track?id=${encodeURIComponent(cachedId)}` : null 
     }));
+  }
+
+  if (parsedUrl.pathname === '/api/offline-status' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => {
+      if (res.writableEnded) return;
+      body += chunk;
+      if (body.length > MAX_BODY_BYTES) {
+        body = '';
+        req.removeAllListeners('data');
+        req.removeAllListeners('end');
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: 'payload too large' }));
+        req.resume();
+      }
+    });
+    req.on('end', async () => {
+      if (res.writableEnded) return;
+      try {
+        const payload = JSON.parse(body || '{}');
+        const list = Array.isArray(payload.tracks) ? payload.tracks.slice(0, 500) : [];
+        const status = {};
+        for (const item of list) {
+          if (!item || typeof item !== 'object') continue;
+          const key = String(item.key || item.id || '').trim();
+          if (!key) continue;
+          const cleanId = cleanTrackId(item.id || '');
+          let fp = cleanId ? await findCachedFile(cleanId) : null;
+          let resolvedId = '';
+          if (!fp && item.title) {
+            const saved = getSavedTrackSource(item.artist || '', item.title || '', {
+              platform: item.platform || 'ytmusic',
+              cleanId,
+              duration: Number(item.duration) || 0
+            });
+            if (saved && saved.resolvedId && !isPoisonedSavedSource(saved, item.platform, item.title, item.artist)) {
+              fp = await findCachedFile(saved.resolvedId);
+              if (fp) resolvedId = saved.resolvedId;
+            }
+          }
+          if (!fp && item.title) {
+            const dlName = await findDownloadedFile(item.title, item.artist || '').catch(() => null);
+            if (dlName) fp = dlName;
+          }
+          status[key] = {
+            offline: Boolean(fp),
+            cachedId: resolvedId || (fp && typeof fp === 'string' ? path.basename(fp, path.extname(fp)) : '')
+          };
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, status }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err?.message || 'invalid payload' }));
+      }
+    });
+    return;
+  }
+
+  if (parsedUrl.pathname === '/api/offline-download-track' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => {
+      if (res.writableEnded) return;
+      body += chunk;
+      if (body.length > MAX_BODY_BYTES) {
+        body = '';
+        req.removeAllListeners('data');
+        req.removeAllListeners('end');
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: 'payload too large' }));
+        req.resume();
+      }
+    });
+    req.on('end', async () => {
+      if (res.writableEnded) return;
+      try {
+        const payload = JSON.parse(body || '{}');
+        const tr = payload.track || {};
+        const cleanId = cleanTrackId(tr.id || '');
+        const existingFp = cleanId ? await findCachedFile(cleanId) : null;
+        if (existingFp) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ success: true, alreadyOffline: true, cachedId: cleanId }));
+        }
+
+        const streamResult = await new Promise((resolve) => {
+          let rawBody = '';
+          let statusCode = 500;
+          const fakeReq = {
+            url: '/api/stream-info?quality=high',
+            headers: {},
+            once: () => {}
+          };
+          const fakeRes = {
+            writableEnded: false,
+            once: () => {},
+            writeHead(code) { statusCode = code; },
+            end(chunk) {
+              if (chunk) rawBody += String(chunk);
+              this.writableEnded = true;
+              try {
+                resolve({ statusCode, data: JSON.parse(rawBody || '{}') });
+              } catch (_) {
+                resolve({ statusCode, data: {} });
+              }
+            }
+          };
+          handleStreamInfo(
+            fakeReq,
+            fakeRes,
+            tr.url || '',
+            tr.id || '',
+            tr.platform || 'ytmusic',
+            tr.title || '',
+            tr.artist || '',
+            Number(tr.duration) || 0,
+            tr.thumbnail || tr.cover || '',
+            26
+          ).catch(() => {
+            if (!fakeRes.writableEnded) resolve({ statusCode: 500, data: {} });
+          });
+        });
+
+        const info = streamResult.data || {};
+        if (!info.success || !info.streamUrl) {
+          res.writeHead(422, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ success: false, error: info.error || 'Gagal resolusi audio' }));
+        }
+
+        const resolvedId = cleanTrackId(info.resolvedId || info.sourceMeta?.id || cleanId);
+        if (!info.isLocal) {
+          await cacheResolvedStreamToDisk(
+            info.streamUrl,
+            cleanId || resolvedId,
+            resolvedId || cleanId,
+            info.sourceMeta?.platform || tr.platform || 'ytmusic',
+            {
+              title: tr.title || '',
+              artist: tr.artist || '',
+              duration: Number(tr.duration) || 0,
+              thumbnail: tr.thumbnail || tr.cover || '',
+              quality: 'high',
+              sourceMeta: info.sourceMeta || null
+            }
+          );
+        }
+
+        const waitStart = Date.now();
+        while ((downloadingSet.has(cleanId) || downloadingSet.has(resolvedId)) && Date.now() - waitStart < 15000) {
+          await new Promise(r => setTimeout(r, 250));
+        }
+
+        const finalFp = (cleanId && await findCachedFile(cleanId)) || (resolvedId && await findCachedFile(resolvedId));
+        const finalCachedId = finalFp ? path.basename(finalFp, path.extname(finalFp)) : (resolvedId || cleanId);
+        res.writeHead(finalFp ? 200 : 500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({
+          success: Boolean(finalFp),
+          cachedId: finalCachedId,
+          error: finalFp ? undefined : 'Gagal menyimpan file cache ke disk'
+        }));
+      } catch (err) {
+        if (!res.writableEnded) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err?.message || 'offline download failed' }));
+        }
+      }
+    });
+    return;
   }
 
   if (parsedUrl.pathname === '/api/tools-status' || parsedUrl.pathname === '/api/tools/status') {
