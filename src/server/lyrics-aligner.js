@@ -718,16 +718,46 @@ function alignLyricsToVocalProfile(profile, lines, opts = {}) {
     return { ok: false, autoApplied: false, autoOffsetSec: 0, autoScale: 1, shiftSec: 0 };
   }
 
-  const vNorm = zNormalize(profile.vocalCurve);
+  const variantKind = String(opts.variantKind || '').toLowerCase();
+  const lyricsSource = String(opts.lyricsSource || '').toLowerCase();
+  const audioDuration = Number(opts.audioDuration) || 0;
+  const lyricsDuration = Number(opts.lyricsDuration) || 0;
+  const initialScale = (Number(opts.initialScale) > 0.5 && Number(opts.initialScale) < 1.65)
+    ? Number(opts.initialScale)
+    : 1.0;
+
+  // First-party YouTube Music timed lyrics (MPLYt_) are authored 1:1 for that exact playing videoId.
+  // Never shift timestamps on non-variant tracks; still return vocalBins for interlude refinement.
+  if (!variantKind && lyricsSource === 'ytmusic') {
+    return {
+      ok: true,
+      autoApplied: false,
+      autoOffsetSec: 0,
+      autoScale: 1,
+      shiftSec: 0,
+      bestCorr: 0,
+      zeroCorr: 0,
+      corrGain: 0,
+      peakZ: 0,
+      audioStartSec: profile.audioStartSec,
+      isMono: profile.isMono,
+      durationAnalyzedSec: profile.durationAnalyzedSec,
+      elapsedMs: profile.elapsedMs,
+      vocalBins: profile.vocalBins
+    };
+  }
+
+  // Soft-compress center-channel dynamic range so intimate verse vocals aren't dwarfed by loud choruses
+  const compressedCurve = new Float32Array(profile.vocalCurve.length);
+  for (let i = 0; i < profile.vocalCurve.length; i++) {
+    compressedCurve[i] = Math.sqrt(Math.max(0, profile.vocalCurve[i]));
+  }
+  const vNorm = zNormalize(compressedCurve);
   if (!vNorm) {
     return { ok: false, autoApplied: false, autoOffsetSec: 0, autoScale: 1, shiftSec: 0 };
   }
 
   const N = vNorm.length;
-  const variantKind = String(opts.variantKind || '').toLowerCase();
-  const initialScale = (Number(opts.initialScale) > 0.5 && Number(opts.initialScale) < 1.65)
-    ? Number(opts.initialScale)
-    : 1.0;
 
   // Baseline 1D alignment at initialScale
   const baseMask = buildLyricsVocalMask(lines, N, initialScale);
@@ -778,30 +808,67 @@ function alignLyricsToVocalProfile(profile, lines, opts = {}) {
     }
   }
 
-  // Strict confidence gate (empirically calibrated across 10+ real songs across YT Music, Spotify, YouTube MV, SoundCloud)
+  // Strict confidence gate (prevents verse-to-chorus aliasing on dynamic ballads)
   const scaleChanged = Math.abs(bestScale - initialScale) >= 0.02;
   const shiftSignificant = Math.abs(best.shiftSec) >= 0.8;
+  const minCorrForShift = Math.abs(best.shiftSec) >= 6.0 ? 0.36 : 0.30;
   const strongShiftConfidence =
     shiftSignificant &&
-    best.bestCorr >= 0.30 &&
+    best.bestCorr >= minCorrForShift &&
     best.corrGain >= 0.065 &&
     best.peakZ >= 2.0;
 
   // Large Music Video intro (>= 4s shift) with clear correlation gain
   const largeMvConfidence =
     Math.abs(best.shiftSec) >= 4.0 &&
-    best.bestCorr >= 0.28 &&
+    best.bestCorr >= minCorrForShift &&
     best.corrGain >= 0.14 &&
     best.peakZ >= 2.2;
 
   // Trimmed/shifted SoundCloud or fan rip where zeroCorr is near zero and optimal shift jumps >= +0.20
   const massiveJumpConfidence =
     Math.abs(best.shiftSec) >= 2.0 &&
-    best.bestCorr >= 0.32 &&
+    best.bestCorr >= Math.max(0.32, minCorrForShift) &&
     best.corrGain >= 0.20 &&
     best.peakZ >= 1.75;
 
-  const shiftPassed = Boolean(strongShiftConfidence || largeMvConfidence || massiveJumpConfidence);
+  let shiftPassed = Boolean(strongShiftConfidence || largeMvConfidence || massiveJumpConfidence);
+
+  // Guard 1: Very large positive shifts (>= 18s..45s MV intros) must never contradict known durations
+  // (e.g. a 242s studio audio vs 246s lyrics cannot possibly contain a +45s MV intro!),
+  // and must show crisp correlation + peakZ
+  if (shiftPassed && best.shiftSec >= 18.0) {
+    const durContradicts = audioDuration > 30 && lyricsDuration > 30 && (audioDuration - lyricsDuration) < (best.shiftSec * 0.45 - 4.0);
+    const durMatchesIntro = audioDuration > 30 && lyricsDuration > 30 && (audioDuration - lyricsDuration) >= best.shiftSec * 0.55;
+    const highConfShift = !durContradicts && best.bestCorr >= 0.46 && best.peakZ >= 2.8;
+    const durConfShift = durMatchesIntro && best.bestCorr >= 0.36 && best.peakZ >= 2.3;
+    if (!highConfShift && !durConfShift) {
+      shiftPassed = false;
+    }
+  }
+
+  // Guard 2: Large negative shifts (<= -10s) require high correlation & crisp peakZ
+  if (shiftPassed && best.shiftSec <= -10.0) {
+    if (!(best.bestCorr >= 0.46 && best.peakZ >= 2.8)) {
+      shiftPassed = false;
+    }
+  }
+
+  // Guard 3: Physical timeline boundary — reject shifts that push the last vocal line past the end of audio
+  if (shiftPassed && audioDuration > 30) {
+    let lastVocalTime = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (!ln || ln.isInstrumental || !ln.text) continue;
+      const t = Number(ln.time) || 0;
+      if (t > lastVocalTime) lastVocalTime = t;
+    }
+    const shiftedEnd = (lastVocalTime / bestScale) + best.shiftSec;
+    if (shiftedEnd > audioDuration + 6.0) {
+      shiftPassed = false;
+    }
+  }
+
   const autoApplied = Boolean(shiftPassed || (scaleChanged && best.bestCorr >= 0.34));
   const autoOffsetSec = shiftPassed
     ? Number((-best.shiftSec).toFixed(2))
@@ -828,7 +895,16 @@ function alignLyricsToVocalProfile(profile, lines, opts = {}) {
 /**
  * High-level cached alignment entrypoint for `/api/lyrics-align`.
  */
-async function alignLyricsWithAudio({ audioIdent, audioInput, lines, variantKind = '', initialScale = 1.0 }) {
+async function alignLyricsWithAudio({
+  audioIdent,
+  audioInput,
+  lines,
+  variantKind = '',
+  initialScale = 1.0,
+  lyricsSource = '',
+  audioDuration = 0,
+  lyricsDuration = 0
+}) {
   if (!audioInput || !Array.isArray(lines) || lines.length < 3) {
     return { ok: false, autoApplied: false, autoOffsetSec: 0, autoScale: initialScale, reason: 'insufficient_input' };
   }
@@ -839,7 +915,8 @@ async function alignLyricsWithAudio({ audioIdent, audioInput, lines, variantKind
       .map((l) => `${Number(l.time).toFixed(1)}:${String(l.text).slice(0, 20)}`)
       .join('|')
   );
-  const cacheKey = `${hashShort(audioIdent || audioInput)}:${lyricsSig}:${variantKind || 'std'}:v1`;
+  const srcTag = String(lyricsSource || 'auto').toLowerCase();
+  const cacheKey = `${hashShort(audioIdent || audioInput)}:${lyricsSig}:${variantKind || 'std'}:${srcTag}:v2`;
   const disk = loadAlignCache();
   if (disk[cacheKey] && disk[cacheKey].ok) {
     return { ...disk[cacheKey], fromCache: true };
@@ -854,7 +931,13 @@ async function alignLyricsWithAudio({ audioIdent, audioInput, lines, variantKind
     if (!profile.ok) {
       return { ok: false, autoApplied: false, autoOffsetSec: 0, autoScale: initialScale, reason: profile.reason };
     }
-    const aligned = alignLyricsToVocalProfile(profile, lines, { variantKind, initialScale });
+    const aligned = alignLyricsToVocalProfile(profile, lines, {
+      variantKind,
+      initialScale,
+      lyricsSource,
+      audioDuration,
+      lyricsDuration
+    });
     if (aligned.ok) {
       disk[cacheKey] = {
         ...aligned,

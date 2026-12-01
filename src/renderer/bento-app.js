@@ -955,11 +955,19 @@
 
   function resolveTrackSourceBadge(track) {
     if (!track) return SOURCE_BADGE_META.ytmusic;
-    const idStr = String(track.id || '');
+    const overridePlat = String(
+      (track._manualSource && track._manualSource.userSelected && track._manualSource.platform) ||
+      (track._sourceMeta && track._sourceMeta.userSelected && track._sourceMeta.platform) ||
+      ''
+    ).toLowerCase();
+    if (overridePlat && SOURCE_BADGE_META[overridePlat]) {
+      return SOURCE_BADGE_META[overridePlat];
+    }
+    const idStr = String(track._origId || track.id || '');
     const urlStr = String(track.url || '');
     const artStr = String(track.cover || track.thumbnail || '');
     const srcStr = String(track.source || '').toLowerCase();
-    const platStr = String((track._sourceMeta && track._sourceMeta.platform) || track.platform || '').toLowerCase();
+    const platStr = String((track._sourceMeta && track._sourceMeta.platform) || track._origPlatform || track.platform || '').toLowerCase();
 
     if (platStr === 'local' || track.isLocal || idStr.startsWith('local_') || urlStr.startsWith('file:')) {
       return SOURCE_BADGE_META.local;
@@ -967,10 +975,10 @@
     if (srcStr === 'spotify' || idStr.startsWith('sp_') || Boolean(track.spotifyUrl) || (!platStr && /i\.scdn\.co\//i.test(artStr))) {
       return SOURCE_BADGE_META.spotify;
     }
-    if (srcStr === 'deezer' || idStr.startsWith('dz_')) {
+    if (srcStr === 'deezer' || idStr.startsWith('dz_') || idStr.startsWith('dz-')) {
       return SOURCE_BADGE_META.deezer;
     }
-    if (srcStr === 'itunes' || idStr.startsWith('it_')) {
+    if (srcStr === 'itunes' || idStr.startsWith('it_') || idStr.startsWith('it-')) {
       return SOURCE_BADGE_META.itunes;
     }
     if (platStr === 'soundcloud' || urlStr.includes('soundcloud.com')) {
@@ -987,7 +995,9 @@
 
   function getSourceBadgeHtml(track) {
     const meta = resolveTrackSourceBadge(track);
-    return `<span class="ness-source-inline" data-source="${meta.id}" title="${escapeHtml(meta.label)}">${meta.svg}<span class="ness-source-label">${escapeHtml(meta.label)}</span></span>`;
+    const isPinned = Boolean((track && track._manualSource && track._manualSource.userSelected) || (track && track._sourceMeta && track._sourceMeta.userSelected));
+    const tip = `${meta.label}${isPinned ? ' (Dipilih)' : ''} · Klik untuk ganti sumber audio`;
+    return `<span class="ness-source-inline is-clickable${isPinned ? ' is-pinned' : ''}" data-source="${meta.id}" role="button" tabindex="0" title="${escapeHtml(tip)}">${meta.svg}<span class="ness-source-label">${escapeHtml(meta.label)}</span></span>`;
   }
 
   function decorateNativeTrackRowBadges(rootEl) {
@@ -997,9 +1007,16 @@
       const badge = row.querySelector('.track-source-logo-badge');
       if (!track || !badge) return;
       const meta = resolveTrackSourceBadge(track);
-      if (badge.dataset.nessSource === meta.id && badge.querySelector('.ness-source-label')) return;
+      const isPinned = Boolean((track._manualSource && track._manualSource.userSelected) || (track._sourceMeta && track._sourceMeta.userSelected));
+      const pinFlag = isPinned ? '1' : '0';
+      if (badge.dataset.nessSource === meta.id && badge.dataset.nessPinned === pinFlag && badge.querySelector('.ness-source-label')) return;
       badge.dataset.nessSource = meta.id;
-      badge.title = meta.label;
+      badge.dataset.nessPinned = pinFlag;
+      badge.classList.add('is-clickable');
+      badge.classList.toggle('is-pinned', isPinned);
+      badge.setAttribute('role', 'button');
+      badge.setAttribute('tabindex', '0');
+      badge.title = `${meta.label}${isPinned ? ' (Dipilih)' : ''} · Klik untuk ganti sumber audio`;
       badge.innerHTML = `${meta.svg}<span class="ness-source-label">${escapeHtml(meta.label)}</span>`;
     });
 
@@ -1884,7 +1901,10 @@
           </div>
           <div class="bento-bottom-track">
             <div id="bottom-title" class="bento-bottom-title">Siap Memutar</div>
-            <div id="bottom-artist" class="bento-bottom-artist">NESS</div>
+            <div class="bento-bottom-artist-row">
+              <div id="bottom-artist" class="bento-bottom-artist">NESS</div>
+              <button type="button" id="bottom-stream-source" class="bento-hero-stream-badge bento-bottom-stream-badge is-clickable" style="display:none;" title="Klik untuk ganti sumber audio lagu ini"></button>
+            </div>
           </div>
           <button type="button" class="bento-icon-btn bento-bottom-like-btn" id="bottom-btn-like" aria-label="Sukai lagu" title="Sukai lagu">${ICONS.heart}</button>
         </div>
@@ -1969,7 +1989,7 @@
       'bento-collection-panel', 'bento-col-cover', 'bento-col-kicker', 'bento-col-title', 'bento-col-sub',
       'bento-col-play-all', 'bento-col-save', 'bento-col-close', 'bento-col-filter', 'bento-col-tracks',
       'bottom-progress-track', 'bottom-progress-fill', 'bottom-progress-thumb', 'bottom-time-curr', 'bottom-time-dur',
-      'bottom-thumb', 'bottom-title', 'bottom-artist',
+      'bottom-thumb', 'bottom-title', 'bottom-artist', 'bottom-stream-source',
       'bottom-btn-like', 'bottom-btn-prev', 'bottom-btn-play', 'bottom-btn-next',
       'bottom-btn-shuffle', 'bottom-btn-repeat', 'bottom-btn-sing', 'bottom-btn-download', 'bottom-btn-devices', 'bottom-btn-queue', 'bottom-btn-eq',
       'bottom-btn-mute', 'bottom-volume-slider',
@@ -2067,19 +2087,8 @@
           <span>Tampilkan Dynamic Island Selalu</span>
           <input type="checkbox" id="pref-island-toggle" checked style="accent-color:#FFD60A;width:18px;height:18px;" />
         </label>
-        <div class="bento-setting-row" style="margin-top:4px;">
-          <div class="bento-setting-info">
-            <div class="bento-setting-label">Kualitas Musik &amp; Studio Audio</div>
-            <div class="bento-setting-desc">Lossless lokal / 48 kHz Studio Master Direct</div>
-          </div>
-          <button type="button" class="bento-action-btn" id="pref-jump-audio-quality">Atur Kualitas Musik →</button>
-        </div>
       `;
       interfaceSection.insertBefore(card, interfaceSection.firstChild);
-      const jumpBtn = card.querySelector('#pref-jump-audio-quality');
-      if (jumpBtn) {
-        jumpBtn.addEventListener('click', () => activateNativeSettingsCategory('tracks'));
-      }
     }
 
     // Harmonize all Settings sidebar labels into consistent Indonesian
@@ -2246,8 +2255,15 @@
       });
     });
 
-    // Replace any leftover "Riff" strings, legacy donation card, dead legacy-only controls, and icons inside native settings & modals
+    // Replace any leftover "Riff" strings, duplicate/dead legacy-only controls, and localize visible settings
     const DEAD_LEGACY_SETTING_SELECTORS = [
+      // Duplicates removed cleanly so only 1 authoritative control remains
+      '#setting-song-quality',
+      '#settings-slider-scale',
+      '#export-account-item',
+      '#import-account-item',
+      '#card-json-import',
+      // Dead / Riff-only or broken controls (with exact DOM IDs)
       '#setting-account-promocode',
       '#setting-np-align-row',
       '#setting-np-toolbar-pos-row',
@@ -2257,33 +2273,182 @@
       '#setting-bar-viz-opacity',
       '#setting-bar-viz-sens',
       '#setting-bar-viz-smooth',
+      '#setting-viz-style-row',
       '#setting-track-style-row',
       '#setting-icon-figma-controls',
+      '#icon-pack-dropdown',
       '#setting-home-layout',
+      '#setting-sidebar-home-customizer',
       '#btn-hide-titlebar',
-      '#btn-compact-engine',
-      '#btn-hide-engine',
-      '#btn-play-bg',
-      '#btn-home-next-search',
-      '#btn-bar-viz',
-      '#btn-bar-viz-pos',
-      '#btn-shaped-cover',
-      '#btn-shaped-np-cover',
-      '#btn-classic-sidebar',
+      '#btn-autohide-timestamps',
+      '#setting-art-font-row',
+      '#setting-riff-library',
+      '#setting-riff-library-streaming',
+      '#setting-engine-api-row',
+      '#btn-compact-engine-btns',
+      '#btn-hide-engine-btns',
+      '#btn-play-btn-bg',
+      '#btn-home-next-to-search',
+      '#btn-bar-wave',
+      '#bar-viz-pos-group',
+      '#toggle-m3-cover',
+      '#toggle-m3-hero-covers',
+      '#btn-tvk-visualizer-setting',
+      '#btn-tvk-visualizer-lyrics-setting',
+      '#slider-tvk-vis-opacity-setting',
+      '#slider-tvk-bg-blur-setting',
+      '#slider-viz-smooth',
+      '#slider-viz-sens',
       '#btn-show-local',
       '#btn-show-albums',
-      '#btn-lyrics-fullscreen-only',
       '#btn-wavy-progress',
       '#btn-progress-knob',
       '#btn-progress-bg',
-      '#btn-highlight-buttons'
+      '#btn-lyrics-fullscreen-only',
+      '#setting-lyrics-ease-row',
+      '#setting-word-source-row',
+      '#setting-lyrics-wordstyle-row',
+      '#setting-lyrics-tightness-row',
+      '#btn-intensity-bg',
+      '#slider-mesh-brightness',
+      '#btn-highlight-buttons',
+      '#setting-item-mono-brightness',
+      '[data-adv="cover_bg"]',
+      '[data-adv="track_banners"]',
+      '#btn-choose-banner-media',
+      '#setting-banner-fit-row',
+      '#slider-cover-bg-brightness',
+      '#btn-classic-sidebar',
+      '[data-adv="mesh_gradient"]',
+      '[data-adv="mesh_follow_intensity"]',
+      '[data-adv="mesh_cover_color"]',
+      '[data-adv="ui_alpha_auto"]',
+      '[data-adv="clip_fx"]',
+      '[data-adv="my_wave_ambient"]',
+      '[data-adv="my_wave"]',
+      '[data-adv="jump_back"]',
+      '[data-adv="fav_artists"]',
+      '[data-adv="connected_audio"]',
+      '[data-adv="track_credits"]',
+      '[data-adv="credits_fallback"]'
     ];
-    const pruneDeadLegacySettings = () => {
-      DEAD_LEGACY_SETTING_SELECTORS.forEach((sel) => {
+    const localizeNativeSettingLabels = () => {
+      const setItemText = (sel, nameText, hintText) => {
         const node = nativeSettings.querySelector(sel);
         if (!node) return;
-        const row = node.classList.contains('setting-item') ? node : node.closest('.setting-item');
-        if (row) row.style.display = 'none';
+        const item = node.classList.contains('setting-item') ? node : node.closest('.setting-item');
+        if (!item) return;
+        if (nameText) {
+          const nEl = item.querySelector('.setting-name');
+          if (nEl) { nEl.removeAttribute('data-i18n'); nEl.textContent = nameText; }
+        }
+        if (hintText) {
+          const hEl = item.querySelector('.setting-hint, .setting-item-top span[style*="outline"]');
+          if (hEl) { hEl.removeAttribute('data-i18n'); hEl.textContent = hintText; }
+        }
+      };
+      setItemText('#setting-ui-lang-row', 'Bahasa Antarmuka');
+      setItemText('#setting-interface-font', 'Font Antarmuka');
+      setItemText('#btn-no-hand-cursor', 'Kursor Panah Standar (Tanpa Tangan)', 'Ganti ikon kursor tangan menjadi panah biasa pada tombol & daftar lagu');
+      setItemText('#slider-font-scale', 'Ukuran Font');
+      setItemText('#slider-corner-radius', 'Kelengkungan Sudut Kartu');
+      setItemText('#slider-ui-alpha', 'Transparansi Panel Antarmuka');
+      setItemText('#slider-panel-blur', 'Blur Panel Mengambang', 'Intensitas efek blur kaca pada panel mengambang dan modal');
+      setItemText('#toggle-explicit-tag', 'Tampilkan Label Eksplisit [E]', 'Menampilkan lencana [E] pada lagu dengan konten eksplisit');
+      setItemText('#btn-perf-mode', 'Mode Performa Ringan', 'Nonaktifkan animasi visualizer & mesh berat agar lebih hemat CPU/GPU');
+      setItemText('#setting-disable-animations', 'Nonaktifkan Animasi Antarmuka', 'Mengurangi pemakaian CPU/GPU agar navigasi terasa lebih instan tanpa animasi');
+      setItemText('#btn-win-media-keys', 'Tangkap Tombol Media Windows (Legacy)', 'Nonaktifkan agar kontrol overlay media & lock screen Windows tetap aktif');
+      setItemText('.theme-mode-btn[data-theme-mode]', 'Mode Tema');
+      setItemText('#setting-palette-style', 'Gaya Palet Warna');
+      setItemText('.theme-palette-setting', 'Warna Aksen');
+      setItemText('#slider-theme-hue', 'Warna Dasar (Hue)');
+      setItemText('#slider-theme-intensity', 'Intensitas Warna');
+      setItemText('#slider-theme-brightness', 'Kecerahan Tema');
+      setItemText('[data-adv="banners"]', 'Banner Header Playlist & Detail', 'Tampilkan latar artwork di header playlist, album, dan artis');
+      setItemText('#btn-choose-custom-bg', 'Latar Belakang Aplikasi Kustom');
+      setItemText('#slider-bg-blur', 'Blur Latar Kustom');
+      setItemText('#slider-bg-opacity', 'Opasitas Latar Kustom');
+      setItemText('#slider-banner-blur', 'Blur Banner');
+      setItemText('#slider-banner-opacity', 'Opasitas Banner');
+      setItemText('#slider-banner-fade', 'Gradasi Pudar Banner');
+      setItemText('#btn-sp-table-cols', 'Tampilkan Kolom Tabel (Album, Plays, Tanggal)', 'Tampilkan kolom tambahan pada tampilan tabel playlist');
+      setItemText('#btn-lyrics-warnings', 'Tampilkan Info Status Lirik', 'Tampilkan lencana status sinkronisasi di panel Lirik saat lirik belum tersedia');
+      setItemText('#btn-search-artists', 'Tampilkan Artis di Pencarian');
+      setItemText('#btn-show-source-logo', 'Tampilkan Logo Sumber Lagu', 'Tampilkan logo platform & klik untuk ganti sumber audio lagu');
+      setItemText('#btn-like-album-tracks', 'Otomatis Sukai Semua Lagu saat Simpan Album', 'Tambahkan seluruh lagu album ke Favorit saat album disimpan');
+      setItemText('#btn-show-playlist-recs', 'Tampilkan Rekomendasi di Playlist');
+      setItemText('#btn-fav-header-setting', 'Header Playlist di Lagu Disukai');
+      setItemText('#btn-show-fav-recs', 'Tampilkan Rekomendasi di Lagu Disukai');
+      setItemText('#btn-show-track-numbers', 'Tampilkan Nomor Urut Lagu');
+      setItemText('#setting-blocked-manager', 'Artis & Lagu yang Diblokir', 'Item yang diblokir dilewati otomatis dan disembunyikan dari rekomendasi');
+      setItemText('#btn-smooth-presets', 'Transisi Preset Audio Halus');
+      setItemText('#btn-persist-sound-settings', 'Simpan Pengaturan Suara Otomatis', 'Simpan otomatis pengaturan kualitas, efek, dan preset aktif');
+      setItemText('#setting-audio-output-row', 'Perangkat Output Audio', 'Arahkan suara pemutaran ke speaker atau headset tertentu');
+      setItemText('#slider-crossfade', 'Crossfade Antar Lagu');
+      setItemText('#slider-stream-timeout', 'Batas Waktu Muat Stream', 'Durasi tunggu maksimal sebelum mencoba sumber stream cadangan');
+      setItemText('#btn-tr-enabled', 'Terjemahan Lirik');
+      setItemText('#setting-tr-lang-row', 'Bahasa Terjemahan Lirik');
+      setItemText('#setting-tr-auto-row', 'Terjemahkan Lirik Otomatis');
+      setItemText('#setting-lyrics-speed-row', 'Kecepatan Scroll Lirik');
+      setItemText('#setting-lyrics-source-row', 'Sumber Lirik Utama', 'Penyedia lirik prioritas dengan fallback otomatis');
+      setItemText('#btn-open-clear-cache', 'Bersihkan Cache Sementara', 'Data web sementara & sisa file stream sebagian');
+      setItemText('#tools-row', 'Komponen Audio & Stream', 'yt-dlp dan ffmpeg');
+      setItemText('#offline-storage-item', 'Penyimpanan Lagu Offline');
+      setItemText('#music-folder-item', 'Folder Musik Lokal');
+      setItemText('#download-folder-item', 'Folder Unduhan');
+      setItemText('#export-all-playlists-item', 'Ekspor Semua Playlist (JSON)', 'Cadangkan seluruh playlist ke satu file JSON');
+      setItemText('#import-json-playlists-item', 'Impor Playlist (JSON)', 'Pulihkan playlist dari file JSON cadangan');
+      setItemText('#btn-create-shortcut', 'Buat Pintasan Desktop & Menu Aplikasi', 'Tambahkan ikon NESS ke desktop dan menu sistem');
+      setItemText('#setting-yt-account', 'Akun YouTube', 'Masuk untuk mengimpor pustaka YouTube pribadimu');
+      setItemText('#setting-proxy-manager', 'Proxy Internal Aplikasi (YouTube / SoundCloud)', 'Lewatkan ekstraksi stream NESS via proxy tanpa memengaruhi aplikasi lain');
+      setItemText('#btn-tray-on-close', 'Perkecil ke System Tray saat Ditutup', 'Tetap berjalan di latar belakang saat jendela ditutup');
+      setItemText('#btn-multi-instance', 'Izinkan Banyak Jendela (Testing)', 'Memungkinkan membuka jendela NESS kedua (berlaku setelah restart)');
+      setItemText('#btn-global-shortcuts', 'Pintasan Keyboard Global', 'Ctrl+Shift+Space (Play/Pause), Ctrl+Shift+Kiri/Kanan (Prev/Next), Ctrl+Shift+Atas/Bawah (+/-5 dtk)');
+      setItemText('[data-adv="online_lyrics"]', 'Pencarian Lirik Online', 'Ambil lirik sinkron dan teks secara otomatis dari penyedia lirik');
+      setItemText('[data-adv="karaoke_words"]', 'Sorot Kata per Kata (Karaoke)', 'Sorot kata aktif secara bertahap bila data timing kata tersedia');
+      setItemText('[data-adv="lyrics_autoscroll"]', 'Auto-Scroll Lirik Sinkron', 'Gulir mengikuti baris lirik aktif secara otomatis saat lagu diputar');
+      setItemText('[data-adv="albums"]', 'Tampilkan Album di Hasil Pencarian', 'Sertakan daftar album dalam hasil pencarian');
+      setItemText('[data-adv="page_glow_gradients"]', 'Gradien & Cahaya di Header Koleksi', 'Tampilkan efek cahaya warna cover pada halaman detail playlist, album, dan artis');
+      const secTitles = { integrations: 'Integrasi & Impor', storage: 'Penyimpanan & Cadangan' };
+      Object.entries(secTitles).forEach(([c, t]) => {
+        const st = nativeSettings.querySelector(`.settings-section[data-cat="${c}"] > .settings-section-title`);
+        if (st) st.textContent = t;
+      });
+      const advTitle = nativeSettings.querySelector('#btn-toggle-adv-section .settings-section-title');
+      if (advTitle) advTitle.textContent = 'Pengaturan Lanjutan';
+    };
+    const wireNativeGapControls = () => {
+      const stSlider = document.getElementById('slider-stream-timeout');
+      const stVal = document.getElementById('val-stream-timeout');
+      if (stSlider && stSlider.dataset.nessWired !== '1') {
+        stSlider.dataset.nessWired = '1';
+        const savedSec = Math.max(5, Math.min(30, parseInt(localStorage.getItem('riff_stream_timeout') || '12', 10) || 12));
+        stSlider.value = String(savedSec);
+        if (stVal) stVal.textContent = `${savedSec} dtk`;
+        const onTimeoutChange = () => {
+          const v = Math.max(5, Math.min(30, parseInt(stSlider.value, 10) || 12));
+          if (stVal) stVal.textContent = `${v} dtk`;
+          try { localStorage.setItem('riff_stream_timeout', String(v)); } catch (_) {}
+        };
+        stSlider.addEventListener('input', onTimeoutChange);
+        stSlider.addEventListener('change', onTimeoutChange);
+      }
+    };
+    const markPrunedEl = (el) => {
+      if (!el) return;
+      el.classList.add('ness-pruned-setting');
+      el.style.setProperty('display', 'none', 'important');
+    };
+    const pruneDeadLegacySettings = () => {
+      DEAD_LEGACY_SETTING_SELECTORS.forEach((sel) => {
+        nativeSettings.querySelectorAll(sel).forEach((node) => {
+          if (node.id === 'card-json-import') {
+            markPrunedEl(node);
+            return;
+          }
+          const row = node.classList.contains('setting-item') ? node : node.closest('.setting-item');
+          if (row) markPrunedEl(row);
+        });
       });
       // Hide legacy "Home button icon" section in Theme (targets hidden legacy Riff sidebar)
       const iconPicker = nativeSettings.querySelector('#app-icon-picker-grid');
@@ -2291,11 +2456,30 @@
         const grp = iconPicker.closest('.m3-group');
         if (grp) {
           const prevTitle = grp.previousElementSibling;
-          if (prevTitle && prevTitle.classList.contains('settings-section-title')) prevTitle.style.display = 'none';
-          grp.style.display = 'none';
+          if (prevTitle && prevTitle.classList.contains('settings-section-title')) markPrunedEl(prevTitle);
+          markPrunedEl(grp);
         }
       }
+      // Hide any .m3-group shell whose setting-item rows are 100% hidden (zero empty cards)
+      nativeSettings.querySelectorAll('.settings-section .m3-group').forEach((grp) => {
+        if (grp.classList.contains('ness-bento-settings-card') || grp.id === 'plugins-list' || grp.id === 'custom-themes-list') return;
+        const sec = grp.closest('.settings-section');
+        const secCat = sec ? sec.getAttribute('data-cat') : '';
+        if (['integrations', 'about', 'account'].includes(secCat)) return;
+        const items = Array.from(grp.querySelectorAll(':scope > .setting-item'));
+        if (items.length === 0) return;
+        const allHidden = items.every((it) => it.classList.contains('ness-pruned-setting') || it.style.display === 'none' || it.classList.contains('hidden'));
+        if (allHidden) {
+          markPrunedEl(grp);
+          const prevTitle = grp.previousElementSibling;
+          if (prevTitle && prevTitle.classList.contains('settings-section-title')) markPrunedEl(prevTitle);
+        }
+      });
+      localizeNativeSettingLabels();
     };
+    bentoState.pruneDeadLegacySettings = pruneDeadLegacySettings;
+    wireNativeGapControls();
+    localizeNativeSettingLabels();
     const purgeRiffArtifacts = () => {
       const supportCard = document.getElementById('support-me-group');
       if (supportCard) supportCard.remove();
@@ -2358,6 +2542,9 @@
     nativeSettings.querySelectorAll('.settings-section[data-cat]').forEach((sec) => {
       sec.classList.toggle('active', sec.getAttribute('data-cat') === bentoState.settingsTab);
     });
+    if (typeof bentoState.pruneDeadLegacySettings === 'function') {
+      try { bentoState.pruneDeadLegacySettings(); } catch (_) {}
+    }
     if (bentoState.settingsTab === 'integrations' && typeof window.syncDiscordRpcUI === 'function') {
       try { window.syncDiscordRpcUI(); } catch (_) {}
     }
@@ -2746,11 +2933,13 @@
       const wasPlaying = !audio.paused;
       const resumeSec = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
       try {
-        const hasResolvedYt = Boolean(curTrack.resolvedYtId && /^[a-zA-Z0-9_-]{11}$/.test(String(curTrack.resolvedYtId)));
+        const origId = String(curTrack._origId || curTrack.id || '');
+        const isCatTrack = /^(?:sp_|dz_|dz-|it_|it-)/i.test(origId) || ['spotify', 'deezer', 'itunes'].includes(String(curTrack._origPlatform || curTrack.platform || '').toLowerCase());
+        const hasResolvedYt = !isCatTrack && Boolean(curTrack.resolvedYtId && /^[a-zA-Z0-9_-]{11}$/.test(String(curTrack.resolvedYtId)));
         const params = new URLSearchParams({
-          id: String(hasResolvedYt ? curTrack.resolvedYtId : (curTrack.id || '')),
-          url: String(hasResolvedYt ? `https://www.youtube.com/watch?v=${curTrack.resolvedYtId}` : (curTrack.url || '')),
-          platform: String(hasResolvedYt ? 'ytmusic' : (curTrack.platform || 'ytmusic')),
+          id: String(isCatTrack ? origId : (hasResolvedYt ? curTrack.resolvedYtId : (curTrack.id || ''))),
+          url: String(isCatTrack ? '' : (hasResolvedYt ? `https://www.youtube.com/watch?v=${curTrack.resolvedYtId}` : (curTrack.url || ''))),
+          platform: String(isCatTrack ? (curTrack._origPlatform || curTrack.platform || 'spotify') : (hasResolvedYt ? 'ytmusic' : (curTrack.platform || 'ytmusic'))),
           quality: q,
           title: String(curTrack.title || ''),
           artist: String(curTrack.artist || ''),
@@ -3312,23 +3501,37 @@
   }
 
   function updateHeroStreamSourceBadge(track) {
-    const badgeEl = dom['hero-stream-source'];
-    if (!badgeEl) return;
+    const targets = [dom['hero-stream-source'], dom['bottom-stream-source']].filter(Boolean);
+    if (targets.length === 0) return;
     if (!track) {
-      badgeEl.style.display = 'none';
+      targets.forEach((el) => { el.style.display = 'none'; });
       return;
     }
-    const streamPlat = String((track._sourceMeta && track._sourceMeta.platform) || '').toLowerCase();
+    const streamPlat = String(
+      (track._manualSource && track._manualSource.userSelected && track._manualSource.platform) ||
+      (track._sourceMeta && track._sourceMeta.platform) ||
+      ''
+    ).toLowerCase();
+    const isPinned = Boolean((track._manualSource && track._manualSource.userSelected) || (track._sourceMeta && track._sourceMeta.userSelected));
     if (streamPlat === 'itunes-preview') {
-      badgeEl.innerHTML = `${SOURCE_BADGE_META.itunes.svg}<span>Preview 30d</span>`;
-      badgeEl.style.display = 'inline-flex';
+      targets.forEach((el) => {
+        el.innerHTML = `${SOURCE_BADGE_META.itunes.svg}<span>Preview 30d</span>`;
+        el.classList.remove('is-pinned');
+        el.style.display = 'inline-flex';
+      });
       return;
     }
     const meta = streamPlat && SOURCE_BADGE_META[streamPlat]
       ? SOURCE_BADGE_META[streamPlat]
       : resolveTrackSourceBadge(track);
-    badgeEl.innerHTML = `${meta.svg}<span>${escapeHtml(meta.label)}</span>`;
-    badgeEl.style.display = 'inline-flex';
+    const html = `${meta.svg}<span>${escapeHtml(meta.label)}</span>${isPinned ? '<span class="ness-pin-dot" title="Sumber dipilih manual">• Pin</span>' : ''}`;
+    const tip = `Sumber audio: ${meta.label}${isPinned ? ' (Dipilih manual)' : ''} · Klik untuk ganti versi/sumber lagu`;
+    targets.forEach((el) => {
+      el.innerHTML = html;
+      el.title = tip;
+      el.classList.toggle('is-pinned', isPinned);
+      el.style.display = 'inline-flex';
+    });
   }
 
   // ==========================================================================
@@ -3564,9 +3767,10 @@
             bentoState.lyricsCurrentScrollTop = bentoState.lyricsTargetScrollTop;
             bentoState.lyricsTargetScrollTop = null;
           } else {
+            const speedSetting = Math.max(0.5, Math.min(2.5, parseFloat(localStorage.getItem('riff_lyrics_speed') || '1') || 1));
             const alpha = (reducedMotionMedia && reducedMotionMedia.matches)
               ? 1
-              : (1 - Math.exp(-10.5 * dt));
+              : (1 - Math.exp(-10.5 * speedSetting * dt));
             bentoState.lyricsCurrentScrollTop += diff * alpha;
             container.scrollTop = bentoState.lyricsCurrentScrollTop;
             scrollingSpring = true;
@@ -3699,6 +3903,9 @@
           title: track.title || '',
           artist: track.artist || '',
           variantKind,
+          lyricsSource: bentoState.lyricsSourceProvider || '',
+          audioDuration: (audio && Number.isFinite(audio.duration) ? audio.duration : 0),
+          lyricsDuration: Number(bentoState.lyricsServerDuration) || 0,
           initialScale: Number(bentoState.lyricsTimeScale) || 1,
           lines: vocalOnly
         })
@@ -3712,7 +3919,8 @@
       bentoState.lyricsVocalBins = Array.isArray(aligned.vocalBins) ? aligned.vocalBins : null;
 
       let timingUpdated = false;
-      if (aligned.autoApplied) {
+      const isFirstPartyYtm = !variantKind && bentoState.lyricsSourceProvider === 'ytmusic';
+      if (aligned.autoApplied && !isFirstPartyYtm) {
         if (!hasManualLyricsOffset(key) && Number.isFinite(Number(aligned.autoOffsetSec))) {
           bentoState.lyricsAutoOffsetSec = Number(aligned.autoOffsetSec);
           timingUpdated = true;
@@ -5111,6 +5319,32 @@
       document.body.classList.toggle('bento-perf-mode', perfMode);
     }
 
+    const rawFontScale = parseInt(localStorage.getItem('riff_font_scale') || '100', 10);
+    const clampedFontScale = (Number.isFinite(rawFontScale) && rawFontScale >= 80 && rawFontScale <= 130) ? (rawFontScale / 100) : 1;
+    if (prev.fontScale !== clampedFontScale) {
+      prev.fontScale = clampedFontScale;
+      rootStyle.setProperty('--bento-font-scale', clampedFontScale.toFixed(3));
+    }
+
+    const rawUiAlpha = parseInt(localStorage.getItem('riff_ui_alpha') || '100', 10);
+    const clampedUiAlpha = (Number.isFinite(rawUiAlpha) && rawUiAlpha >= 20 && rawUiAlpha <= 100) ? (rawUiAlpha / 100) : 1;
+    if (prev.uiAlpha !== clampedUiAlpha) {
+      prev.uiAlpha = clampedUiAlpha;
+      rootStyle.setProperty('--ness-ui-alpha', clampedUiAlpha.toFixed(2));
+    }
+
+    const noHandCursor = localStorage.getItem('riff_no_hand_cursor') === '1';
+    if (prev.noHandCursor !== noHandCursor) {
+      prev.noHandCursor = noHandCursor;
+      document.body.classList.toggle('no-hand', noHandCursor);
+    }
+
+    const spTableColsOn = localStorage.getItem('riff_sp_table_cols') !== '0';
+    if (prev.spTableColsOn !== spTableColsOn) {
+      prev.spTableColsOn = spTableColsOn;
+      document.body.classList.toggle('hide-sp-table-cols', !spTableColsOn);
+    }
+
     // Show track source badge next to artist by default unless user explicitly turned it off in Settings -> Tracks
     if (localStorage.getItem('riff_show_source_logo') === null) {
       try { localStorage.setItem('riff_show_source_logo', '1'); } catch (_) {}
@@ -5175,6 +5409,7 @@
     list.slice(0, 300).forEach((t) => {
       const origIdx = allTracks.indexOf(t);
       const row = document.createElement('div');
+      row._trackData = t;
       row.className = 'bento-track-row';
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
@@ -6116,6 +6351,7 @@
     const frag = document.createDocumentFragment();
     tracks.forEach((track, idx) => {
       const row = document.createElement('div');
+      row._trackData = track;
       row.className = 'bento-track-row' + (trackKey(track) === activeKey ? ' is-active' : '');
       row.dataset.offlineKey = track.id ? String(track.id) : `${String(track.artist || '').trim().toLowerCase()}::${String(track.title || '').trim().toLowerCase()}`;
       row.setAttribute('role', 'button');
@@ -6211,6 +6447,7 @@
 
   function buildQueueRowEl(track, displayIdx, opts = {}) {
     const row = document.createElement('div');
+    row._trackData = track;
     row.className = 'bento-track-row' + (opts.isNowPlaying ? ' is-playing' : '');
     if (opts.draggable && Number.isInteger(opts.realIdx)) {
       row.dataset.realIdx = String(opts.realIdx);
@@ -6225,7 +6462,7 @@
       <img class="bento-track-row-img" src="${escapeHtml(thumbArt)}" data-orig-src="${escapeHtml(fullArt)}" data-fallback-src="${escapeHtml(DEFAULT_ART)}" alt="${escapeHtml(track.title || '')}" width="46" height="46" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
       <div class="bento-track-row-meta">
         <div class="bento-track-row-title">${escapeHtml(track.title || 'Tanpa Judul')}${badgeText ? ` <span class="bento-queue-tag">${escapeHtml(badgeText)}</span>` : ''}</div>
-        <div class="bento-track-row-artist">${escapeHtml(track.artist || 'Artis')}</div>
+        <div class="bento-track-row-artist">${getSourceBadgeHtml(track)}<span>${escapeHtml(track.artist || 'Artis')}</span></div>
       </div>
       <span class="bento-track-row-dur">${track.duration ? Logic.formatDuration(track.duration) : ''}</span>
       ${opts.removable ? '<button type="button" class="bento-queue-rm-btn" title="Hapus dari antrean" aria-label="Hapus dari antrean">✕</button>' : ''}
@@ -6234,7 +6471,7 @@
       if (typeof opts.onPlay === 'function') opts.onPlay();
     };
     row.addEventListener('click', (e) => {
-      if (e.target && e.target.closest('.bento-queue-rm-btn, .bento-drag-handle')) return;
+      if (e.target && e.target.closest('.bento-queue-rm-btn, .bento-drag-handle, .ness-source-inline')) return;
       playTarget();
     });
     const rmBtn = row.querySelector('.bento-queue-rm-btn');
@@ -7368,6 +7605,9 @@
       if (typeof bentoState.vizSyncFn === 'function') {
         bentoState.vizSyncFn(false);
       }
+      if (typeof bentoState.pruneDeadLegacySettings === 'function') {
+        try { bentoState.pruneDeadLegacySettings(); } catch (_) {}
+      }
       syncSettingsModalInputs();
       dom['bento-drawer-backdrop'].classList.add('is-open');
       dom['bento-drawer-backdrop'].setAttribute('aria-hidden', 'false');
@@ -8014,6 +8254,11 @@
   // Entrypoint
   // ==========================================================================
   function start() {
+    try {
+      localStorage.setItem('riff_library_streaming', '0');
+      localStorage.setItem('riff_adv_cover_bg', 'false');
+      document.body.classList.remove('cover-bg-on');
+    } catch (_) {}
     loadPrefs();
     fixLegacySlowedDefault();
     fixLegacyClippingEqDefault();
@@ -8057,6 +8302,11 @@
           if (cur) loadLiveLyrics(cur, 0, true);
         },
         onAudioSourceChanged: (tr) => {
+          updateHeroStreamSourceBadge(tr);
+          decorateNativeTrackRowBadges(document.getElementById('view-native-detail'));
+          decorateNativeTrackRowBadges(document.getElementById('ness-native-search-host'));
+          if (bentoState.view === 'queue') renderQueueView();
+          else if (bentoState.view === 'library') renderLikedView();
           if (typeof window.playTrack === 'function' && window.state) {
             window.playTrack(tr, window.state.queue || [tr], window.state.queueIndex || 0, window.state.currentTrackContext || 'playlist');
           }
@@ -8084,6 +8334,35 @@
       dom['hero-stream-source'].addEventListener('click', (e) => {
         e.stopPropagation();
         if (window.NessMediaPickers) window.NessMediaPickers.openAudioPicker();
+      });
+    }
+    if (dom['bottom-stream-source']) {
+      dom['bottom-stream-source'].addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (window.NessMediaPickers) window.NessMediaPickers.openAudioPicker();
+      });
+    }
+    const bentoRootEl = document.getElementById('bento-root');
+    if (bentoRootEl && bentoRootEl.dataset.badgePickerBound !== '1') {
+      bentoRootEl.dataset.badgePickerBound = '1';
+      const handleRowBadgeActivate = (e) => {
+        const badge = e.target && e.target.closest('.ness-source-inline, .track-source-logo-badge');
+        if (!badge) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!window.NessMediaPickers) return;
+        const row = badge.closest('.track-row, .bento-track-row, #search-top-result-card');
+        const targetTrack = (row && row._trackData)
+          || (row && row.id === 'search-top-result-card' && window.state && Array.isArray(window.state.searchResults) && window.state.searchResults[0])
+          || bentoState.activeTrack;
+        if (targetTrack) window.NessMediaPickers.openAudioPicker(targetTrack);
+      };
+      bentoRootEl.addEventListener('click', handleRowBadgeActivate, true);
+      bentoRootEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target && e.target.closest && e.target.closest('.ness-source-inline, .track-source-logo-badge')) {
+          handleRowBadgeActivate(e);
+        }
       });
     }
     window.addEventListener('ness-lyrics-settings-changed', () => {

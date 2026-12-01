@@ -298,7 +298,7 @@ const EXTRA_TITLE_IGNORED_WORDS = new Set([
   'visualizer', 'visualiser', 'clip', 'sub', 'indo', 'eng', 'subtitles', 'ost'
 ]);
 
-const NON_MUSIC_MEDIA_RE = /\b(?:cinematic\s*trailer|official\s*trailer|launch\s*trailer|teaser\s*trailer|story\s*teaser|character\s*demo|boss\s*theme\s*showcase|collected\s*miscellany|version\s*\d+(?:\.\d+)?\s*(?:trailer|pv|teaser)|trailer|teaser|cutscene|gameplay|walkthrough|reaction|review)\b/i;
+const NON_MUSIC_MEDIA_RE = /\b(?:featured\s*cinematics?|cinematics?|story\s*cinematic|game\s*cinematic|character\s*trailer|cinematic\s*trailer|official\s*trailer|launch\s*trailer|teaser\s*trailer|story\s*teaser|character\s*demo|boss\s*theme\s*showcase|collected\s*miscellany|ost\s*preview|album\s*preview|highlight\s*medley|crossfade\s*demo|version\s*\d+(?:\.\d+)?\s*(?:trailer|pv|teaser)|trailer|teaser|cutscene|gameplay|walkthrough|reaction|review)\b/i;
 
 function isWordBoundaryMatch(cFull, cWords, tok) {
   if (!tok) return false;
@@ -490,6 +490,7 @@ function purgeMismatchedMetadataEntries(trackMetadataIndex, cacheDir, isBadTitle
     for (const [k, val] of Object.entries(trackMetadataIndex.__sources)) {
       if (!val || typeof val !== 'object') continue;
       const sm = val.sourceMeta || {};
+      if (val.userSelected === true || sm.userSelected === true) continue;
       const reqTitle = val.title || '';
       const reqArtist = val.artist || '';
       const candTitle = sm.title || '';
@@ -500,7 +501,10 @@ function purgeMismatchedMetadataEntries(trackMetadataIndex, cacheDir, isBadTitle
         : { ok: true };
 
       if (isGenericArtistKey || !check.ok) {
-        if (val.resolvedId) idsToDeleteFiles.add(String(val.resolvedId));
+        if (val.resolvedId) {
+          idsToDeleteFiles.add(String(val.resolvedId));
+          idsToDeleteFiles.add(`sc_${String(val.resolvedId).replace(/^sc_/i, '')}`);
+        }
         delete trackMetadataIndex.__sources[k];
         removed++;
         dirty = true;
@@ -511,6 +515,7 @@ function purgeMismatchedMetadataEntries(trackMetadataIndex, cacheDir, isBadTitle
   for (const [id, meta] of Object.entries(trackMetadataIndex)) {
     if (id === '__sources' || !meta || typeof meta !== 'object') continue;
     const sm = meta.sourceMeta || {};
+    if (meta.userSelected === true || sm.userSelected === true) continue;
     const reqTitle = meta.title || '';
     const reqArtist = meta.artist || '';
     const candTitle = sm.title || '';
@@ -527,7 +532,11 @@ function purgeMismatchedMetadataEntries(trackMetadataIndex, cacheDir, isBadTitle
 
     if (!check.ok || isGenericSuspicious) {
       idsToDeleteFiles.add(id);
-      if (sm.id) idsToDeleteFiles.add(String(sm.id));
+      idsToDeleteFiles.add(`sc_${String(id).replace(/^sc_/i, '')}`);
+      if (sm.id) {
+        idsToDeleteFiles.add(String(sm.id));
+        idsToDeleteFiles.add(`sc_${String(sm.id).replace(/^sc_/i, '')}`);
+      }
       delete trackMetadataIndex[id];
       removed++;
       dirty = true;
@@ -568,14 +577,17 @@ function isLikelyPlaceholderDuration(duration, { hasExplicitSource = false, clea
 }
 
 /**
- * Legacy `trk_<hash>` disk cache files without a verified real 11-char YouTube ID
- * or SoundCloud ID cannot be validated against oEmbed and frequently contain old
- * mismatched remixes/covers. Never serve them blindly.
+ * Orphan disk cache files (empty/missing metadata entry) or catalog-prefixed
+ * (`sp_*`, `sc_sp_*`, `dz_*`, `it_*`, `trk_*`) cache files lacking verified sourceMeta
+ * cannot be validated against the target source and must be treated as unverified.
  */
 function isUnverifiedLegacyTrackCache(cachedId, indexedMeta) {
   const cid = String(cachedId || '').trim();
-  if (!/^trk_/i.test(cid)) return false;
-  if (!indexedMeta || typeof indexedMeta !== 'object') return true;
+  const isCatalogOrLegacy = /^(?:trk_|sp_|sc_sp_|dz_|dz-|it_|it-|ym_)/i.test(cid);
+  if (!isCatalogOrLegacy) return false;
+  if (!indexedMeta || typeof indexedMeta !== 'object' || Object.keys(indexedMeta).length === 0) {
+    return true;
+  }
   const sm = indexedMeta.sourceMeta || {};
   const realYt = extractYtId(sm.id || indexedMeta.resolvedId || indexedMeta.id || '');
   if (realYt) return false;
@@ -588,14 +600,14 @@ function isUnverifiedLegacyTrackCache(cachedId, indexedMeta) {
 
 function purgeUnverifiedLegacyCacheFiles(cacheDir, trackMetadataIndex) {
   if (!cacheDir || !fs.existsSync(cacheDir)) return { removed: 0, dirty: false };
-  const marker = path.join(cacheDir, '.trk-verified-v2');
+  const marker = path.join(cacheDir, '.trk-verified-v3');
   if (fs.existsSync(marker)) return { removed: 0, dirty: false };
   let removed = 0;
   let dirty = false;
   try {
     const files = fs.readdirSync(cacheDir);
     for (const name of files) {
-      if (!/^trk_.*\.(opus|webm|m4a|mp3)$/i.test(name)) continue;
+      if (!/\.(opus|webm|m4a|mp3)$/i.test(name) || name.includes('.temp.')) continue;
       const base = path.basename(name, path.extname(name));
       const meta = trackMetadataIndex && trackMetadataIndex[base];
       if (isUnverifiedLegacyTrackCache(base, meta)) {

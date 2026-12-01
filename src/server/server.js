@@ -539,14 +539,82 @@ function saveTrackSource(artist, title, sourceData, opts = {}) {
   if (!trackMetadataIndex.__sources || typeof trackMetadataIndex.__sources !== 'object') {
     trackMetadataIndex.__sources = {};
   }
+  const existing = trackMetadataIndex.__sources[key];
+  const isManual = Boolean(sourceData.userSelected || (sourceData.sourceMeta && sourceData.sourceMeta.userSelected));
+  if (existing && (existing.userSelected || (existing.sourceMeta && existing.sourceMeta.userSelected)) && !isManual && !opts.forceOverwriteUserPin) {
+    return;
+  }
+  const nextSourceMeta = sourceData.sourceMeta
+    ? (isManual ? { ...sourceData.sourceMeta, userSelected: true } : { ...sourceData.sourceMeta })
+    : (existing && existing.sourceMeta ? { ...existing.sourceMeta } : null);
   trackMetadataIndex.__sources[key] = {
-    ...(trackMetadataIndex.__sources[key] || {}),
+    ...(existing || {}),
     ...sourceData,
+    userSelected: isManual,
+    sourceMeta: nextSourceMeta,
     artist: artist || '',
     title: title || '',
     duration: Number(opts.duration) || Number(sourceData.duration) || 0,
     updatedAt: Date.now()
   };
+  try {
+    fs.writeFileSync(METADATA_PATH, JSON.stringify(trackMetadataIndex, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
+async function evictAllCachesForTrack({ cleanId = '', prevId = '', artist = '', title = '', origPlatform = '', deleteSavedSource = false } = {}) {
+  const candidates = new Set();
+  const addIdVariants = (rawId) => {
+    const c = cleanTrackId(rawId);
+    if (!c) return;
+    candidates.add(c);
+    const bare = c.replace(/^sc_/i, '');
+    if (bare) {
+      candidates.add(bare);
+      candidates.add(`sc_${bare}`);
+    }
+  };
+  addIdVariants(cleanId);
+  addIdVariants(prevId);
+  const metaCid = (title || artist) ? getMetaCacheId(artist, title) : '';
+  if (metaCid) candidates.add(metaCid);
+
+  for (const [k, v] of Object.entries(trackMetadataIndex || {})) {
+    if (k === '__sources' || !v || typeof v !== 'object') continue;
+    const smId = v.sourceMeta && v.sourceMeta.id ? cleanTrackId(v.sourceMeta.id) : '';
+    const rId = v.resolvedId ? cleanTrackId(v.resolvedId) : '';
+    const sameId = candidates.has(k) || (smId && candidates.has(smId)) || (rId && candidates.has(rId));
+    const sameMeta = Boolean(title && artist && v.title === title && v.artist === artist);
+    if (sameId || sameMeta) {
+      addIdVariants(k);
+      if (smId) addIdVariants(smId);
+      if (rId) addIdVariants(rId);
+      delete trackMetadataIndex[k];
+    }
+  }
+
+  const audioExts = ['.opus', '.webm', '.m4a', '.mp3', '.flac', '.wav'];
+  if (fs.existsSync(CACHE_DIR)) {
+    for (const cid of candidates) {
+      const safe = String(cid || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (!safe) continue;
+      for (const ext of audioExts) {
+        try {
+          const fp = path.join(CACHE_DIR, `${safe}${ext}`);
+          if (fs.existsSync(fp)) await fs.promises.unlink(fp);
+        } catch (_) {}
+      }
+    }
+  }
+  const byMetaPath = (!cleanId && (title || artist)) ? findCachedFileByMeta(title, artist) : null;
+  try { if (byMetaPath && fs.existsSync(byMetaPath)) await fs.promises.unlink(byMetaPath); } catch (_) {}
+
+  if (deleteSavedSource && (title || cleanId)) {
+    deleteSavedTrackSource(artist, title, { platform: origPlatform, cleanId });
+    deleteSavedTrackSource(artist, title, { platform: 'soundcloud', cleanId });
+    deleteSavedTrackSource(artist, title, { platform: 'spotify', cleanId });
+  }
+  try { streamUrlCache.clear(); } catch (_) {}
   try {
     fs.writeFileSync(METADATA_PATH, JSON.stringify(trackMetadataIndex, null, 2), 'utf-8');
   } catch (_) {}
@@ -1804,6 +1872,9 @@ function isBadFallbackCandidateTitle(candTitle, targetTitle = '', targetArtist =
 
 function isPoisonedSavedSource(savedSrc, reqPlatform, reqTitle, reqArtist) {
   if (!savedSrc || typeof savedSrc !== 'object') return false;
+  if (savedSrc.userSelected === true || (savedSrc.sourceMeta && savedSrc.sourceMeta.userSelected === true)) {
+    return false;
+  }
   const savedPlat = String(savedSrc.platform || (savedSrc.sourceMeta && savedSrc.sourceMeta.platform) || '').toLowerCase();
   const savedTitle = String((savedSrc.sourceMeta && savedSrc.sourceMeta.title) || '');
   const savedArtist = String((savedSrc.sourceMeta && savedSrc.sourceMeta.artist) || '');
@@ -1838,6 +1909,7 @@ function purgePoisonedSoundCloudCacheOnBoot() {
     if (trackMetadataIndex && trackMetadataIndex.__sources && typeof trackMetadataIndex.__sources === 'object') {
       for (const [key, val] of Object.entries(trackMetadataIndex.__sources)) {
         if (!val || typeof val !== 'object') continue;
+        if (val.userSelected === true || (val.sourceMeta && val.sourceMeta.userSelected === true)) continue;
         const plat = String(val.platform || (val.sourceMeta && val.sourceMeta.platform) || '').toLowerCase();
         const sTitle = String((val.sourceMeta && val.sourceMeta.title) || '');
         const sArtist = String((val.sourceMeta && val.sourceMeta.artist) || '');
@@ -1854,6 +1926,7 @@ function purgePoisonedSoundCloudCacheOnBoot() {
     if (trackMetadataIndex && typeof trackMetadataIndex === 'object') {
       for (const [id, meta] of Object.entries(trackMetadataIndex)) {
         if (id === '__sources' || !meta || typeof meta !== 'object') continue;
+        if (meta.userSelected === true || (meta.sourceMeta && meta.sourceMeta.userSelected === true)) continue;
         const plat = String(meta.platform || (meta.sourceMeta && meta.sourceMeta.platform) || '').toLowerCase();
         const sTitle = String((meta.sourceMeta && meta.sourceMeta.title) || '');
         const sArtist = String((meta.sourceMeta && meta.sourceMeta.artist) || '');
@@ -1868,11 +1941,14 @@ function purgePoisonedSoundCloudCacheOnBoot() {
       }
     }
 
-    if (poisonedIds.size > 0 && fs.existsSync(CACHE_DIR)) {
+    if (fs.existsSync(CACHE_DIR)) {
       const files = fs.readdirSync(CACHE_DIR);
       for (const f of files) {
+        if (!/\.(opus|webm|m4a|mp3)$/i.test(f) || f.includes('.temp.')) continue;
         const base = path.basename(f, path.extname(f));
-        if (poisonedIds.has(base)) {
+        const meta = trackMetadataIndex[base];
+        const hasValidMeta = Boolean(meta && typeof meta === 'object' && Object.keys(meta).length > 0);
+        if (poisonedIds.has(base) || !hasValidMeta) {
           try { fs.unlinkSync(path.join(CACHE_DIR, f)); } catch (_) {}
         }
       }
@@ -3371,7 +3447,7 @@ async function cacheResolvedStreamToDisk(rawStreamUrl, primaryCleanId, secondary
   const normalizeDiskId = (id) => {
     const c = cleanTrackId(id);
     if (!c) return '';
-    if (normPlat === 'soundcloud' && !/^sc_/i.test(c)) return `sc_${c}`;
+    if (normPlat === 'soundcloud' && !/^(?:sc_|sp_|dz_|dz-|it_|it-|ym_)/i.test(c)) return `sc_${c}`;
     return c;
   };
   const explicitIds = Array.from(new Set([normalizeDiskId(primaryCleanId), normalizeDiskId(secondaryCleanId)].filter(Boolean)));
@@ -3427,6 +3503,8 @@ async function cacheResolvedStreamToDisk(rawStreamUrl, primaryCleanId, secondary
             duration: meta.duration || 0,
             thumbnail: meta.thumbnail || '',
             platform: platform || 'soundcloud',
+            resolvedId: (meta.sourceMeta && meta.sourceMeta.id) || '',
+            userSelected: Boolean(meta.userSelected || (meta.sourceMeta && meta.sourceMeta.userSelected)),
             sourceMeta: meta.sourceMeta || null,
             cachedQuality: meta.quality || 'high',
             fileSize: stat.size
@@ -3466,6 +3544,8 @@ async function cacheResolvedStreamToDisk(rawStreamUrl, primaryCleanId, secondary
           duration: meta.duration || 0,
           thumbnail: meta.thumbnail || '',
           platform: platform || 'ytmusic',
+          resolvedId: (meta.sourceMeta && meta.sourceMeta.id) || '',
+          userSelected: Boolean(meta.userSelected || (meta.sourceMeta && meta.sourceMeta.userSelected)),
           sourceMeta: meta.sourceMeta || null,
           cachedQuality: meta.quality || 'high',
           fileSize: buf.length
@@ -5601,6 +5681,9 @@ function scoreImportedCandidate(targetTitle, targetArtist, targetDur, cand) {
   // Prefer official YouTube Music Art Tracks / Official Audio / Topic channels over Music Videos & fan lyric/translation uploads
   const wantsVideo = /\b(?:music\s*video|official\s*video|video\s*clip|\bmv\b)\b/i.test(tFull);
   const wantsLyricVideo = /\b(?:lyric\s*video|lyrics\s*video|terjemahan|lirik|sub\s*indo)\b/i.test(tFull);
+  if (cand._fromIsrc) {
+    score += 65;
+  }
   if (cand.platform === 'ytmusic') {
     score += 40;
   }
@@ -5618,7 +5701,10 @@ function scoreImportedCandidate(targetTitle, targetArtist, targetDur, cand) {
   const cDur = Number(cand.duration) || 0;
   if (tDur > 30 && cDur > 30) {
     const diff = Math.abs(tDur - cDur);
-    if (diff <= 3) score += 42;
+    if (diff <= 3) {
+      score += 42;
+      if (cand.platform === 'ytmusic' || /\s-\s*topic\b/i.test(cand.artist || '')) score += 24;
+    }
     else if (diff <= 7) score += 22;
     else if (diff <= 12) score += 6;
     else if (diff <= 25) score -= 28;
@@ -5673,10 +5759,14 @@ async function fetchSpotifyTrackEmbedMeta(rawSpotifyId) {
       : [];
     const artist = artists.join(', ') || String(entity.subtitle || '').trim();
     const duration = typeof entity.duration === 'number' ? Math.round(entity.duration / 1000) : 0;
+    const imgSrcs = entity.visualIdentity && Array.isArray(entity.visualIdentity.image) ? entity.visualIdentity.image : [];
+    const coverUrl = imgSrcs.length ? String(imgSrcs[imgSrcs.length - 1].url || imgSrcs[0].url || '') : '';
     return {
       title: String(entity.name || entity.title || '').trim(),
       artist,
-      duration
+      duration,
+      audioPreviewUrl: String((entity.audioPreview && entity.audioPreview.url) || '').trim(),
+      cover: coverUrl
     };
   } catch (_) {
     return null;
@@ -5892,6 +5982,14 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
     }
   }
 
+  if (!hasExplicitSource && /^sp_[A-Za-z0-9]{22}$/.test(cleanId) && (streamMatcher.isGenericArtist(artist) || !duration || Math.round(Number(duration)) === 228)) {
+    const spCanon = await fetchSpotifyTrackEmbedMeta(cleanId).catch(() => null);
+    if (spCanon) {
+      if (spCanon.title && !title) title = spCanon.title;
+      if (spCanon.artist && streamMatcher.isGenericArtist(artist)) artist = spCanon.artist;
+      if (spCanon.duration > 20 && (!duration || Math.round(Number(duration)) === 228)) duration = spCanon.duration;
+    }
+  }
   if (!hasExplicitSource && streamMatcher.isGenericArtist(artist) && title) {
     const resolvedArt = await resolveCanonicalArtistForGenericTrack(title, duration, { trackId: cleanId, cover: thumbnail });
     if (resolvedArt) artist = resolvedArt;
@@ -5963,19 +6061,22 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
   if (!forceReset && !forShare && cachedFile) {
     const cachedId = path.basename(cachedFile, path.extname(cachedFile));
     const savedSrc = !hasExplicitSource ? getSavedTrackSource(artist, title, { platform: normPlatform, cleanId, duration }) : null;
+    const isManualOverride = Boolean(savedSrc && (savedSrc.userSelected === true || (savedSrc.sourceMeta && savedSrc.sourceMeta.userSelected === true)));
     const indexedMeta = trackMetadataIndex[cachedId] || {};
     const indexedPlat = String(indexedMeta.platform || (indexedMeta.sourceMeta && indexedMeta.sourceMeta.platform) || '').toLowerCase();
-    const indexedSourceObj = { platform: indexedPlat, sourceMeta: indexedMeta.sourceMeta || indexedMeta };
+    const isManualIndexed = Boolean(indexedMeta.userSelected === true || (indexedMeta.sourceMeta && indexedMeta.sourceMeta.userSelected === true));
+    const indexedSourceObj = { platform: indexedPlat, userSelected: isManualIndexed, sourceMeta: indexedMeta.sourceMeta || indexedMeta };
     const cachedRealId = String((indexedMeta.sourceMeta && indexedMeta.sourceMeta.id) || indexedMeta.resolvedId || '');
     const savedRealId = String((savedSrc && savedSrc.resolvedId) || '');
-    const candYtId = isSc ? '' : extractYtIdFromAny(savedRealId || cachedRealId || indexedMeta.id || cachedId || cleanId);
-    const platformMismatch = Boolean(
+    const isManualCacheMatch = Boolean(isManualOverride && isManualIndexed && (!savedRealId || savedRealId === cachedRealId));
+    const candYtId = (isSc || (savedSrc && savedSrc.platform === 'soundcloud')) ? '' : extractYtIdFromAny(savedRealId || cachedRealId || indexedMeta.id || cachedId || cleanId);
+    const platformMismatch = !isManualCacheMatch && Boolean(
       (isSc && indexedPlat && indexedPlat !== 'soundcloud') ||
-      (!isSc && indexedPlat === 'soundcloud')
+      (!isSc && !isManualOverride && indexedPlat === 'soundcloud')
     );
     let ytRealMismatch = false;
     let verifiedYtMeta = null;
-    if (candYtId && title && !isSc) {
+    if (candYtId && title && !isSc && !isManualOverride && !isManualIndexed) {
       const vCheck = await verifyYoutubeIdMatchesTarget(candYtId, title, artist, duration);
       verifiedYtMeta = vCheck.meta;
       if (!vCheck.ok) {
@@ -5987,8 +6088,7 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
       !hasExplicitSource &&
       savedSrc &&
       savedRealId &&
-      cachedRealId &&
-      savedRealId !== cachedRealId &&
+      (!cachedRealId || savedRealId !== cachedRealId || (savedSrc.platform && indexedPlat && savedSrc.platform !== indexedPlat)) &&
       !isPoisonedSavedSource(savedSrc, normPlatform, title, artist)
     );
     const isUnverifiedTrk = streamMatcher.isUnverifiedLegacyTrackCache(cachedId, indexedMeta);
@@ -6001,7 +6101,7 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
       isStaleMismatch;
 
     if (isDiskPoisoned) {
-      // Evict stale or poisoned disk cache (including wrong cover/remix/karaoke files cached under echoed titles)
+      // Evict stale or poisoned disk cache (never delete userSelected savedSrc just because disk cache was stale!)
       try { await fs.promises.unlink(cachedFile); } catch (_) {}
       if (candYtId && !isSc && fs.existsSync(CACHE_DIR)) {
         for (const ext of ['.opus', '.webm', '.m4a', '.mp3']) {
@@ -6017,7 +6117,7 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
         delete trackMetadataIndex[candYtId];
         metaDirty = true;
       }
-      if (title && trackMetadataIndex.__sources) {
+      if (title && trackMetadataIndex.__sources && !isManualOverride && !isStaleMismatch) {
         deleteSavedTrackSource(artist, title, { platform: normPlatform, cleanId, duration });
       }
       if (metaDirty) {
@@ -6190,7 +6290,12 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
       }
       if (cacheKey) streamUrlCache.set(cacheKey, { timestamp: Date.now(), data });
       if (!forShare && resolvedStreamUrl) {
-        const enrichedMeta = { ...meta, quality, sourceMeta: effectiveSourceMeta };
+        const enrichedMeta = {
+          ...meta,
+          quality,
+          userSelected: Boolean(effectiveSourceMeta && effectiveSourceMeta.userSelected),
+          sourceMeta: effectiveSourceMeta
+        };
         const cachePrimary = diskCacheId || cleanId || '';
         const cacheSecondary = isSc ? '' : (effectiveResolvedId || '');
         setTimeout(() => {
@@ -6343,20 +6448,32 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
       if (savedSrc && !isPoisonedSavedSource(savedSrc, normPlatform, title, artist)) {
         const savedId = String(savedSrc.resolvedId || '').trim();
         const savedUrl = String(savedSrc.url || '').trim();
+        const isManualPin = Boolean(savedSrc.userSelected === true || (savedSrc.sourceMeta && savedSrc.sourceMeta.userSelected === true));
         if (savedSrc.platform === 'soundcloud' && (savedUrl || savedId) && !failedYtIds.has(savedId) && !failedYtIds.has(savedUrl)) {
           const scStream = await resolveScCandidateStream(savedUrl, savedId);
-          if (scStream) return sendStreamResponse(scStream, savedId || cleanId, savedSrc.sourceMeta || null);
+          if (scStream) {
+            const pinSm = savedSrc.sourceMeta ? { ...savedSrc.sourceMeta, platform: 'soundcloud', ...(isManualPin ? { userSelected: true } : {}) } : null;
+            return sendStreamResponse(scStream, savedId || cleanId, pinSm);
+          }
         } else if (extractYtIdFromAny(savedId) && !failedYtIds.has(savedId)) {
-          const vSaved = await verifyYoutubeIdMatchesTarget(savedId, title, artist, duration);
+          const vSaved = isManualPin
+            ? { ok: true, meta: ytVideoDetailsCache.get(savedId) || null }
+            : await verifyYoutubeIdMatchesTarget(savedId, title, artist, duration);
           if (!vSaved.ok) {
             failedYtIds.add(savedId);
             deleteSavedTrackSource(artist, title, { platform: normPlatform, cleanId, duration });
           } else {
             const ytStream = await resolveYtCandidateStream(savedId);
             if (ytStream) {
-              const realSm = vSaved.meta
-                ? Object.assign({}, savedSrc.sourceMeta || {}, { id: savedId, title: vSaved.meta.title, artist: vSaved.meta.author || (savedSrc.sourceMeta && savedSrc.sourceMeta.artist) || artist })
-                : (savedSrc.sourceMeta || null);
+              const realSm = Object.assign(
+                {},
+                savedSrc.sourceMeta || {},
+                vSaved.meta
+                  ? { id: savedId, title: vSaved.meta.title, artist: vSaved.meta.author || (savedSrc.sourceMeta && savedSrc.sourceMeta.artist) || artist }
+                  : {},
+                { platform: savedSrc.platform || (savedSrc.sourceMeta && savedSrc.sourceMeta.platform) || 'ytmusic' },
+                isManualPin ? { userSelected: true } : {}
+              );
               return sendStreamResponse(ytStream, savedId, realSm);
             }
             failedYtIds.add(savedId);
@@ -6384,11 +6501,12 @@ async function handleStreamInfo(req, res, trackUrl, trackId, platform = 'youtube
           : null;
 
         const ytCandidateResolution = (async () => {
-          const [ytmQueryHits, ytmIsrcHits] = await Promise.all([
+          const [ytmQueryHits, ytmIsrcHitsRaw] = await Promise.all([
             ytmusicSearch(searchQ, { timeoutMs: 3200, maxRetries: 0, fallback: false }).catch(() => []),
             catalogIsrc ? ytmusicSearch(catalogIsrc, { timeoutMs: 2600, maxRetries: 0, fallback: false }).catch(() => []) : Promise.resolve([])
           ]);
-          const ytmHits = [...(ytmIsrcHits || []), ...(ytmQueryHits || [])];
+          const ytmIsrcHits = (ytmIsrcHitsRaw || []).map((c) => (c && typeof c === 'object' ? { ...c, _fromIsrc: true } : c));
+          const ytmHits = [...ytmIsrcHits, ...(ytmQueryHits || [])];
           const isVariantReq = /\b(?:slowed|reverbed|reverb|sped\s*up|speed\s*up|nightcore|daycore|8d|mashup)\b/i.test(`${title || ''} ${searchQ || ''}`);
           const strictFilter = (cand) => streamMatcher.verifyCandidateMatchesTarget({
             candTitle: cand.title,
@@ -7609,7 +7727,8 @@ async function handleLocalTrack(req, res, trackId) {
 
   // Defense-in-depth: if renderer hits /api/local-track directly with a poisoned YouTube cover/remix/karaoke cached under an echoed title, evict it
   const rangeHdr = String(req.headers?.range || '');
-  if (qTitle && qPlatform !== 'soundcloud' && (!rangeHdr || rangeHdr.startsWith('bytes=0-'))) {
+  const isManualLocal = Boolean(idxEntry.userSelected === true || (idxEntry.sourceMeta && idxEntry.sourceMeta.userSelected === true));
+  if (qTitle && qPlatform !== 'soundcloud' && !isManualLocal && (!rangeHdr || rangeHdr.startsWith('bytes=0-'))) {
     const candYtId = extractYtIdFromAny(
       (idxEntry.sourceMeta && idxEntry.sourceMeta.id) || idxEntry.id || fileBase || cleanId
     );
@@ -9815,6 +9934,7 @@ const SERVER_TOKEN = crypto.randomBytes(24).toString('hex');
 const TOKEN_PROTECTED_ROUTES = new Set([
   '/api/yt-cookies-from-browser',
   '/api/save-track-source',
+  '/api/reset-track-source',
   '/api/save-default-settings',
   '/api/state',
   '/api/translate',
@@ -10540,7 +10660,10 @@ async function handleLyricsAlign(req, res) {
         audioInput,
         lines,
         variantKind: String(payload.variantKind || ''),
-        initialScale: Number(payload.initialScale) || 1.0
+        initialScale: Number(payload.initialScale) || 1.0,
+        lyricsSource: String(payload.lyricsSource || ''),
+        audioDuration: Number(payload.audioDuration) || 0,
+        lyricsDuration: Number(payload.lyricsDuration) || 0
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(result));
@@ -10551,13 +10674,26 @@ async function handleLyricsAlign(req, res) {
   });
 }
 
-async function handleAudioOptions(res, title, artist, duration = 0) {
-  const q = `${streamMatcher.isGenericArtist(artist) ? '' : artist} ${title}`.trim();
+async function handleAudioOptions(res, title, artist, duration = 0, trackId = '') {
+  let effTitle = String(title || '').trim();
+  let effArtist = String(artist || '').trim();
+  let effDur = (Math.round(Number(duration) || 0) === 228) ? 0 : (Number(duration) || 0);
+  let spotifyReference = null;
+  const spId = normalizeSpotifyEntityId(trackId);
+  if (spId) {
+    const spRef = await fetchSpotifyTrackEmbedMeta(spId).catch(() => null);
+    if (spRef) {
+      spotifyReference = spRef;
+      if (spRef.title && !effTitle) effTitle = spRef.title;
+      if (spRef.artist && streamMatcher.isGenericArtist(effArtist)) effArtist = spRef.artist;
+      if (spRef.duration > 20 && !effDur) effDur = spRef.duration;
+    }
+  }
+  const q = `${streamMatcher.isGenericArtist(effArtist) ? '' : effArtist} ${effTitle}`.trim();
   if (!q) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ success: true, options: [] }));
+    return res.end(JSON.stringify({ success: true, options: [], spotifyReference }));
   }
-  const effDur = (Math.round(Number(duration) || 0) === 228) ? 0 : (Number(duration) || 0);
   const [ytmHits, ytHits, scHits] = await Promise.all([
     withPromiseTimeout(ytmusicSearch(q, { limit: 10, timeoutMs: 4500, maxRetries: 0, fallback: false }), 5000),
     withPromiseTimeout(directYoutubeSearch(q, false, 10), 5000),
@@ -10583,7 +10719,7 @@ async function handleAudioOptions(res, title, artist, duration = 0) {
         url: c.url || (plat !== 'soundcloud' && /^[a-zA-Z0-9_-]{11}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : ''),
         isOfficial: plat === 'ytmusic' || /\s-\s*topic\b/i.test(c.artist || '')
       };
-      item._rank = scoreImportedCandidate(title || q, artist || '', effDur, item);
+      item._rank = scoreImportedCandidate(effTitle || q, effArtist || '', effDur, item);
       options.push(item);
     }
   };
@@ -10591,9 +10727,9 @@ async function handleAudioOptions(res, title, artist, duration = 0) {
   pushList(ytHits, 'youtube');
   pushList(scHits, 'soundcloud');
   options.sort((a, b) => (b._rank || 0) - (a._rank || 0));
-  const cleaned = options.slice(0, 20).map(({ _rank, ...rest }) => rest);
+  const cleaned = options.slice(0, 24).map(({ _rank, ...rest }) => rest);
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ success: true, options: cleaned }));
+  res.end(JSON.stringify({ success: true, options: cleaned, spotifyReference, resolvedQuery: { title: effTitle, artist: effArtist, duration: effDur } }));
 }
 
 async function handleSaveCustomLyrics(req, res, title, artist) {
@@ -10694,8 +10830,16 @@ async function fetchFullSpotifyPlaylist(playlistId, accessToken) {
   if (offset < total) throw new Error('Incomplete Pathfinder playlist');
   const tracks = items.map(it => {
     const t = it?.itemV2?.data || it?.item?.data || {};
-    const trackArtists = (t.artists?.items || t.firstArtist?.items || t.otherArtists?.items || [])
-      .map(a => a?.profile?.name || a?.name).filter(Boolean);
+    const rawArtistItems = [
+      ...(Array.isArray(t.artists?.items) ? t.artists.items : []),
+      ...(Array.isArray(t.firstArtist?.items) ? t.firstArtist.items : []),
+      ...(Array.isArray(t.otherArtists?.items) ? t.otherArtists.items : [])
+    ];
+    const trackArtists = Array.from(new Set(
+      rawArtistItems
+        .map(a => String(a?.profile?.name || a?.name || '').trim())
+        .filter(name => name && !streamMatcher.isGenericArtist(name))
+    ));
     const albumArtists = (t.albumOfTrack?.artists?.items || []).map(a => a?.profile?.name || a?.name).filter(Boolean);
     const artists = trackArtists.length ? trackArtists : albumArtists;
     const durationMs = t.trackDuration?.totalMilliseconds || t.duration?.totalMilliseconds || t.duration_ms;
@@ -15314,30 +15458,53 @@ async function requestHandler(req, res) {
   if (parsedUrl.pathname === '/api/save-track-source' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { if (body.length < MAX_BODY_BYTES) body += chunk; });
-    req.on('end', () => {
+    req.on('end', async () => {
       const payload = safeJsonParse(body, {});
       if (payload.artist || payload.title || payload.cleanId) {
+        const isManual = payload.userSelected !== false;
+        await evictAllCachesForTrack({
+          cleanId: payload.cleanId || '',
+          prevId: payload.prevId || '',
+          artist: payload.artist || '',
+          title: payload.title || '',
+          origPlatform: payload.origPlatform || '',
+          deleteSavedSource: false
+        });
+        const srcMeta = payload.sourceMeta ? { ...payload.sourceMeta, userSelected: isManual } : null;
         const srcData = {
           resolvedId: payload.resolvedId || '',
           url: payload.url || '',
           platform: payload.platform || 'ytmusic',
-          sourceMeta: payload.sourceMeta || null
+          userSelected: isManual,
+          sourceMeta: srcMeta
         };
         saveTrackSource(payload.artist || '', payload.title || '', srcData, {
           platform: payload.origPlatform || payload.platform || 'spotify',
           cleanId: payload.cleanId || '',
-          duration: 0
+          duration: Number(payload.duration) || 0,
+          forceOverwriteUserPin: true
         });
-        // Also evict any stale trk_* disk cache for this artist+title so next playback uses the picked source immediately
-        const metaCid = getMetaCacheId(payload.artist || '', payload.title || '');
-        if (metaCid && fs.existsSync(CACHE_DIR)) {
-          for (const ext of ['.opus', '.webm', '.m4a', '.mp3']) {
-            try { fs.unlinkSync(path.join(CACHE_DIR, `${metaCid}${ext}`)); } catch (_) {}
-          }
-          delete trackMetadataIndex[metaCid];
-        }
       }
       try { streamUrlCache.clear(); } catch (_) {}
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true }));
+    });
+    return;
+  }
+
+  if (parsedUrl.pathname === '/api/reset-track-source' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { if (body.length < MAX_BODY_BYTES) body += chunk; });
+    req.on('end', async () => {
+      const payload = safeJsonParse(body, {});
+      await evictAllCachesForTrack({
+        cleanId: payload.cleanId || payload.id || '',
+        prevId: payload.prevId || '',
+        artist: payload.artist || '',
+        title: payload.title || '',
+        origPlatform: payload.origPlatform || payload.platform || '',
+        deleteSavedSource: true
+      });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: true }));
     });
@@ -15349,27 +15516,16 @@ async function requestHandler(req, res) {
     const qTitle = parsedUrl.query.title || '';
     const qArtist = parsedUrl.query.artist || '';
     const cleanId = cleanTrackId(trackId);
-    const metaCacheId = getMetaCacheId(qArtist, qTitle);
-    const idsToDelete = Array.from(new Set([cleanId, metaCacheId].filter(Boolean)));
-    for (const cid of idsToDelete) {
-      const p = await findCachedFile(cid);
-      try { if (p && fs.existsSync(p)) await fs.promises.unlink(p); } catch (_) {}
-      delete trackMetadataIndex[cid];
-    }
-    const byMetaPath = (qTitle || qArtist) ? findCachedFileByMeta(qTitle, qArtist) : null;
-    try { if (byMetaPath && fs.existsSync(byMetaPath)) await fs.promises.unlink(byMetaPath); } catch (_) {}
-    if (qTitle || qArtist) {
-      deleteSavedTrackSource(qArtist, qTitle);
-      for (const [k, v] of Object.entries(trackMetadataIndex)) {
-        if (k !== '__sources' && v && v.title === qTitle && v.artist === qArtist) {
-          delete trackMetadataIndex[k];
-        }
-      }
-    }
+    await evictAllCachesForTrack({
+      cleanId,
+      prevId: trackId,
+      artist: qArtist,
+      title: qTitle,
+      origPlatform: parsedUrl.query.platform || '',
+      deleteSavedSource: true
+    });
     const thumbPath = cleanId ? path.join(THUMBNAILS_DIR, `${cleanId}.jpg`) : null;
     try { if (thumbPath && fs.existsSync(thumbPath)) await fs.promises.unlink(thumbPath); } catch (_) {}
-    try { streamUrlCache.clear(); } catch (_) {}
-    try { fs.writeFileSync(METADATA_PATH, JSON.stringify(trackMetadataIndex, null, 2), 'utf-8'); } catch (e) {}
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ success: true }));
   }
@@ -15506,7 +15662,8 @@ async function requestHandler(req, res) {
     const title = String(parsedUrl.query.title || '');
     const artist = String(parsedUrl.query.artist || '');
     const duration = parseFloat(parsedUrl.query.duration) || 0;
-    return handleAudioOptions(res, title, artist, duration);
+    const trackId = String(parsedUrl.query.trackId || parsedUrl.query.id || '');
+    return handleAudioOptions(res, title, artist, duration, trackId);
   }
 
   if (parsedUrl.pathname === '/api/lyrics') {

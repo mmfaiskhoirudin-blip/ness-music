@@ -1054,10 +1054,14 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     state.currentAbortController = new AbortController();
     const signal = state.currentAbortController.signal;
     let didTimeoutAbort = false;
+    const prefTimeoutSec = Number(localStorage.getItem('riff_stream_timeout') || 0);
+    const streamAbortMs = (Number.isFinite(prefTimeoutSec) && prefTimeoutSec >= 5 && prefTimeoutSec <= 45)
+      ? Math.max(12000, prefTimeoutSec * 1000)
+      : 22000;
     const fetchAbortTimeout = setTimeout(() => {
       didTimeoutAbort = true;
       try { state.currentAbortController?.abort(); } catch (_) {}
-    }, 22000);
+    }, streamAbortMs);
 
     state.audioDurationStale = true;
     state.currentTrack = track;
@@ -1215,8 +1219,17 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     loadSyncedLyrics(track.title, track.artist, currentToken);
 
     try {
+      const forceBust = Boolean(track && track._forceBustOnce);
+      if (track && track._forceBustOnce) delete track._forceBustOnce;
+      const isUserPinnedSource = Boolean(
+        track && (
+          (track._manualSource && track._manualSource.userSelected) ||
+          (track._sourceMeta && track._sourceMeta.userSelected)
+        )
+      );
       const hasPoisonedScCache = Boolean(
         track &&
+        !isUserPinnedSource &&
         track.platform !== 'soundcloud' &&
         track._sourceMeta &&
         track._sourceMeta.platform === 'soundcloud'
@@ -1238,7 +1251,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         track &&
         (!track._streamQualityMeta || track._streamQualityMeta.tier !== selectedQuality)
       );
-      if (!hasPoisonedScCache && !needsVariantVerify && !needsQualityVerify && ((track.isCached && (track.id || track.title)) || isStaticTikTokTrack(track) || (track.id && cachedTrackIds.has(cleanTrackId(track.id))))) {
+      if (!forceBust && !hasPoisonedScCache && !needsVariantVerify && !needsQualityVerify && ((track.isCached && (track.id || track.title)) || isStaticTikTokTrack(track) || (track.id && cachedTrackIds.has(cleanTrackId(track.id))))) {
         track.isCached = true;
         repairTikTokTrack(track);
         const clean = cleanTrackId(track._cachedId || (track.platform === 'soundcloud' ? track.id : (track.resolvedYtId || track.id)) || '');
@@ -1272,7 +1285,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         return;
       }
 
-      if (track._preloadedStreamUrl && !(track._errorRetryStage > 0)) {
+      if (!forceBust && track._preloadedStreamUrl && !(track._errorRetryStage > 0)) {
         const preloadedUrl = track._preloadedStreamUrl;
         if (track._preloadedSourceMeta) {
           track._sourceMeta = track._preloadedSourceMeta;
@@ -1332,10 +1345,14 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         return;
       }
 
-      let resolvedUrl = track.url;
-      let resolvedId = (track.platform === 'soundcloud' || track.platform === 'spotify' || track.platform === 'deezer' || track.platform === 'itunes')
-        ? track.id
-        : (track.resolvedYtId || track.id);
+      const manualSrc = (track._manualSource && track._manualSource.userSelected) ? track._manualSource : null;
+      const origTrackId = track._origId || track.id;
+      const origPlat = track._origPlatform || track.platform || state.platform || 'ytmusic';
+      const isCatalogPlat = origPlat === 'spotify' || origPlat === 'deezer' || origPlat === 'itunes' || /^(?:sp_|dz_|dz-|it_|it-)/i.test(String(origTrackId || ''));
+      let resolvedUrl = isCatalogPlat ? '' : (track.url || '');
+      let resolvedId = isCatalogPlat
+        ? origTrackId
+        : (track.platform === 'soundcloud' ? track.id : (track.resolvedYtId || track.id));
 
       const hasRealPlatformId = Boolean(track.platform && track.id && !/^trk_/i.test(String(track.id)));
       const rawBaseDur = Number(track.duration) || 0;
@@ -1346,10 +1363,15 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         track._catalogDuration = effectiveDurParam;
       }
       const qQuality = encodeURIComponent(localStorage.getItem('riff_audio_quality') || 'high');
-      const qSearch = encodeURIComponent(track.searchQuery || ((track.artist ? track.artist + ' - ' : '') + track.title));
+      const hasGenericSearchQ = !track.searchQuery || (/various artists/i.test(String(track.searchQuery)) && track.artist && !/various artists/i.test(String(track.artist)));
+      const cleanQueryText = hasGenericSearchQ
+        ? ((track.artist && !/^(?:various artists|unknown artist)$/i.test(String(track.artist).trim()) ? track.artist + ' - ' : '') + (track.title || ''))
+        : track.searchQuery;
+      const qSearch = encodeURIComponent(cleanQueryText);
       const isRiffStream = localStorage.getItem('riff_library_streaming') === '1' ? '&riffStream=1' : '';
-      const effectivePlatform = track.platform || state.platform || 'ytmusic';
-      const streamInfoUrl = `http://127.0.0.1:${state.serverPort}/api/stream-info?url=${encodeURIComponent(resolvedUrl || '')}&id=${encodeURIComponent(resolvedId || '')}&platform=${encodeURIComponent(effectivePlatform)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&duration=${encodeURIComponent(effectiveDurParam)}&thumbnail=${encodeURIComponent(track.thumbnail || '')}&quality=${qQuality}&q=${qSearch}${isRiffStream}`;
+      const effectivePlatform = isCatalogPlat ? origPlat : (track.platform || state.platform || 'ytmusic');
+      const bustParam = forceBust ? '&bust=1' : '';
+      const streamInfoUrl = `http://127.0.0.1:${state.serverPort}/api/stream-info?url=${encodeURIComponent(resolvedUrl || '')}&id=${encodeURIComponent(resolvedId || '')}&platform=${encodeURIComponent(effectivePlatform)}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&duration=${encodeURIComponent(effectiveDurParam)}&thumbnail=${encodeURIComponent(track.thumbnail || '')}&quality=${qQuality}&q=${qSearch}${isRiffStream}${bustParam}`;
       let res;
       try {
         res = await fetch(streamInfoUrl, { signal });
@@ -1394,10 +1416,16 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
             if (!item || !item.title) continue;
             // Strictly sync ONLY the exact same track identity (never overwrite other platforms/covers sharing a title!)
             if (isSameTrack(item, track)) {
+              if (track._manualSource) item._manualSource = track._manualSource;
               if (track._sourceMeta) item._sourceMeta = track._sourceMeta;
               if (track._cachedId) item._cachedId = track._cachedId;
               if (track.isCached) item.isCached = true;
-              if (track.platform !== 'soundcloud' && data?.resolvedId && /^[a-zA-Z0-9_-]{11}$/.test(data.resolvedId)) item.resolvedYtId = data.resolvedId;
+              const smPlat = String((track._sourceMeta && track._sourceMeta.platform) || '').toLowerCase();
+              if (smPlat === 'soundcloud') {
+                item.resolvedYtId = '';
+              } else if (track.platform !== 'soundcloud' && data?.resolvedId && /^[a-zA-Z0-9_-]{11}$/.test(data.resolvedId)) {
+                item.resolvedYtId = data.resolvedId;
+              }
               changed = true;
             }
           }
@@ -2823,17 +2851,34 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         addBlock(chosen.url);
         try { localStorage.setItem('riff_blocked_audio_sources', JSON.stringify(blockedSources.slice(-300))); } catch (_) {}
 
+        const origId = track._origId || track.id || '';
+        const origPlat = track._origPlatform || track.platform || 'ytmusic';
+        track._origId = origId;
+        track._origPlatform = origPlat;
+        const isCatalogOrig = origPlat === 'spotify' || origPlat === 'deezer' || origPlat === 'itunes' || /^(?:sp_|dz_|it_)/i.test(String(origId));
+        track._manualSource = { id: cid, platform: chosen.platform, url: chosen.url || '', userSelected: true };
         track._sourceMeta = {
           id: cid,
           title: chosen.title || track.title,
           artist: chosen.artist || track.artist,
           thumbnail: chosen.thumbnail || chosen.cover || '',
           platform: chosen.platform,
-          url: chosen.url || ''
+          url: chosen.url || '',
+          userSelected: true
         };
-        if (chosen.platform === 'soundcloud') {
+        if (typeof window.evictClientTrackCache === 'function') {
+          window.evictClientTrackCache(track, prevId);
+        }
+        track._forceBustOnce = true;
+        if (isCatalogOrig) {
+          track.id = origId;
+          track.platform = origPlat;
+          track.resolvedYtId = chosen.platform === 'soundcloud' ? '' : cid;
+          track.url = chosen.url || '';
+        } else if (chosen.platform === 'soundcloud') {
           track.platform = 'soundcloud';
           track.url = chosen.url || '';
+          track.resolvedYtId = '';
           track.id = cid || track.id;
         } else {
           track.platform = chosen.platform || 'ytmusic';
@@ -2843,15 +2888,20 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         if (chosen.duration && (!track.duration || track._hadNoDurationOnImport)) {
           track.duration = chosen.duration;
         }
+        const tokHdr = (window.electronAPI && window.electronAPI.serverToken) ? { 'Content-Type': 'application/json', 'x-riff-token': window.electronAPI.serverToken } : { 'Content-Type': 'application/json' };
         await fetch(`http://127.0.0.1:${state.serverPort}/api/save-track-source`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: tokHdr,
           body: JSON.stringify({
             artist: track.artist || '',
             title: track.title || '',
+            cleanId: origId,
+            prevId,
+            origPlatform: origPlat,
             resolvedId: cid,
-            url: track.url || '',
-            platform: track.platform || 'ytmusic',
+            url: chosen.url || '',
+            platform: chosen.platform || 'ytmusic',
+            userSelected: true,
             sourceMeta: track._sourceMeta
           })
         }).catch(() => {});
@@ -4246,6 +4296,129 @@ window.togglePlayPause = togglePlayPause;
 window.playNext = playNext;
 window.playPrev = playPrev;
 window.addTrackToQueue = addTrackToQueue;
+window.evictClientTrackCache = function evictClientTrackCache(track, prevId) {
+  try {
+    const ids = new Set();
+    const pushId = (v) => {
+      const c = typeof cleanTrackId === 'function' ? cleanTrackId(v) : String(v || '').trim();
+      if (!c) return;
+      ids.add(c);
+      ids.add(c.replace(/^sc_/i, ''));
+      ids.add('sc_' + c.replace(/^sc_/i, ''));
+    };
+    if (track) {
+      pushId(track.id);
+      pushId(track._origId);
+      pushId(track.resolvedYtId);
+      pushId(track._cachedId);
+      if (track._sourceMeta && track._sourceMeta.id) pushId(track._sourceMeta.id);
+    }
+    if (prevId) pushId(prevId);
+    if (typeof cachedTrackIds !== 'undefined' && cachedTrackIds instanceof Set) {
+      ids.forEach((id) => cachedTrackIds.delete(id));
+    }
+    const stripItem = (item) => {
+      if (!item || typeof item !== 'object') return;
+      const matches = (track && typeof isSameTrack === 'function' && isSameTrack(item, track)) ||
+        ids.has(String(item.id || '')) || ids.has(String(item._origId || ''));
+      if (!matches) return;
+      delete item._preloadedStreamUrl;
+      delete item._preloadedStreamQuality;
+      delete item._preloadedQualityMeta;
+      delete item._preloadedSourceMeta;
+      delete item._preloadedAt;
+      delete item._cachedId;
+      item.isCached = false;
+    };
+    (state.playlists || []).forEach((pl) => (pl.tracks || []).forEach(stripItem));
+    (state.favorites || []).forEach(stripItem);
+    (state.queue || []).forEach(stripItem);
+    (state.history || []).forEach(stripItem);
+  } catch (_) {}
+};
+
+window.healLegacyCatalogState = function healLegacyCatalogState() {
+  try {
+    const byCoverHex = new Map();
+    const byTitleDur = new Map();
+    const isCanonSp = (id) => /^sp_[A-Za-z0-9]{22}$/.test(String(id || ''));
+    const coverHexOf = (t) => {
+      const m = String((t && (t.cover || t.thumbnail)) || '').match(/\/image\/([a-f0-9]{20,})/i);
+      return m ? m[1].toLowerCase() : '';
+    };
+    const normT = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const registerCanon = (t) => {
+      if (!t || !isCanonSp(t.id) || /^(?:various artists|unknown artist)$/i.test(String(t.artist || '').trim())) return;
+      const hex = coverHexOf(t);
+      if (hex && !byCoverHex.has(hex)) byCoverHex.set(hex, t);
+      const k = `${normT(t.title)}::${Math.round(Number(t.duration) || 0)}`;
+      if (t.title && !byTitleDur.has(k)) byTitleDur.set(k, t);
+    };
+    (state.playlists || []).forEach((pl) => (pl.tracks || []).forEach(registerCanon));
+
+    const POISONED_KNOWN_IDS = new Set(['gin5YHXVXNI', '4i1IRQ6SGTM']);
+    const healTrack = (item) => {
+      if (!item || typeof item !== 'object') return false;
+      let changed = false;
+      const isLegacySp = /^sp_[a-z0-9]{6,10}$/i.test(String(item.id || '')) && !item.spotifyId;
+      const isVarious = /various artists/i.test(String(item.artist || '') + ' ' + String(item.searchQuery || ''));
+      if (isLegacySp || isVarious) {
+        const hex = coverHexOf(item);
+        const canon = (hex && byCoverHex.get(hex)) || byTitleDur.get(`${normT(item.title)}::${Math.round(Number(item.duration) || 0)}`);
+        if (canon) {
+          item.id = canon.id;
+          item.spotifyId = canon.spotifyId || canon.id.slice(3);
+          item.spotifyUrl = canon.spotifyUrl || `https://open.spotify.com/track/${item.spotifyId}`;
+          item.platform = 'spotify';
+          item.artist = canon.artist;
+          item.title = canon.title || item.title;
+          item.album = canon.album || item.album;
+          item.searchQuery = `${canon.artist} ${canon.title}`.trim();
+          changed = true;
+        }
+      }
+      const smId = String((item._sourceMeta && item._sourceMeta.id) || item.resolvedYtId || '').trim();
+      const notManual = !(item._manualSource && item._manualSource.userSelected) && !(item._sourceMeta && item._sourceMeta.userSelected);
+      if (notManual && (POISONED_KNOWN_IDS.has(smId) || (item._sourceMeta && /firefly moon|featured cinematics|saving light/i.test(`${item._sourceMeta.artist || ''} ${item._sourceMeta.title || ''}`) && !/firefly moon|saving light/i.test(`${item.artist || ''} ${item.title || ''}`)))) {
+        delete item._sourceMeta;
+        delete item._preloadedSourceMeta;
+        delete item._preloadedStreamUrl;
+        delete item.resolvedYtId;
+        delete item._cachedId;
+        item.isCached = false;
+        changed = true;
+      }
+      return changed;
+    };
+
+    let histDirty = false;
+    if (Array.isArray(state.history)) {
+      state.history.forEach((it) => { if (healTrack(it)) histDirty = true; });
+      // Deduplicate upgraded history entries sharing canonical id
+      const seenHist = new Set();
+      const deduped = [];
+      for (const it of state.history) {
+        const hk = isCanonSp(it && it.id) ? it.id : `${it && it.id}::${normT(it && it.title)}`;
+        if (seenHist.has(hk)) { histDirty = true; continue; }
+        seenHist.add(hk);
+        deduped.push(it);
+      }
+      if (deduped.length !== state.history.length) state.history = deduped;
+      if (histDirty) localStorage.setItem('devsize_history', JSON.stringify(state.history));
+    }
+    try {
+      const lastRaw = localStorage.getItem('riff_last_playback_state');
+      if (lastRaw) {
+        const lastObj = JSON.parse(lastRaw);
+        if (lastObj && lastObj.track && healTrack(lastObj.track)) {
+          localStorage.setItem('riff_last_playback_state', JSON.stringify(lastObj));
+        }
+      }
+    } catch (_) {}
+  } catch (_) {}
+};
+setTimeout(() => { try { window.healLegacyCatalogState(); } catch (_) {} }, 1200);
+
 window.renderQueue = renderQueue;
 window.getSmoothAudioTime = getSmoothAudioTime;
 

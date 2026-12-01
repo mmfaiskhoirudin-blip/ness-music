@@ -4899,6 +4899,12 @@ body.bento-mood-liquidgold .ness-native-settings-host #view-settings .settings-n
   box-sizing: border-box !important;
 }
 
+.ness-native-settings-host #view-settings .setting-item.ness-pruned-setting,
+.ness-native-settings-host #view-settings .m3-group.ness-pruned-setting,
+.ness-native-settings-host #view-settings .settings-section-title.ness-pruned-setting {
+  display: none !important;
+}
+
 .ness-native-settings-host #view-settings .setting-item {
   display: flex !important;
   flex-direction: column !important;
@@ -8054,4 +8060,217 @@ body.bento-mode.bento-light-mode .ness-offline-filter-pill.active {
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* NESS-AUDIO-PICKER-AND-SETTINGS-BRIDGE-V1 */
+:root {
+  --bento-font-scale: 1;
+  --ness-ui-alpha: 1;
+}
+
+.bento-bottom-artist-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bento-bottom-stream-badge {
+  height: 19px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.bento-hero-stream-badge.is-pinned {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(168, 85, 247, 0.18);
+}
+
+.ness-pin-dot {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.85;
+  margin-left: 2px;
+}
+
+.ness-source-inline.is-clickable,
+body.show-source-logo .track-source-logo-badge.is-clickable {
+  cursor: pointer !important;
+  border-radius: 999px !important;
+  padding: 1px 7px 1px 4px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.ness-source-inline.is-clickable:hover,
+body.show-source-logo .track-source-logo-badge.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  transform: translateY(-0.5px);
+}
+
+.ness-source-inline.is-clickable.is-pinned,
+body.show-source-logo .track-source-logo-badge.is-clickable.is-pinned {
+  background: rgba(168, 85, 247, 0.18) !important;
+  border-color: rgba(168, 85, 247, 0.52) !important;
+}
+
+body.bento-mode.theme-light .ness-source-inline.is-clickable,
+body.bento-mode.theme-light .track-source-logo-badge.is-clickable {
+  background: rgba(15, 23, 42, 0.07) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+body.bento-mode.theme-light .ness-source-inline.is-clickable:hover,
+body.bento-mode.theme-light .track-source-logo-badge.is-clickable:hover {
+  background: rgba(15, 23, 42, 0.14) !important;
+  border-color: rgba(15, 23, 42, 0.30) !important;
+}
+
+body.bento-mode.theme-light .ness-source-label {
+  color: rgba(15, 23, 42, 0.80);
+}
+
+/* Audio Source Picker Filter Tabs, Spotify Preview & Reset Controls */
+.ness-aud-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ness-aud-filter-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ness-aud-filter-tab {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78);
+  font-family: var(--bento-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ness-aud-filter-tab:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ness-aud-filter-tab.is-active {
+  background: rgba(168, 85, 247, 0.28);
+  border-color: rgba(168, 85, 247, 0.68);
+  color: #ffffff;
+}
+
+.ness-aud-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(30, 215, 96, 0.45);
+  background: rgba(30, 215, 96, 0.14);
+  color: #86efac;
+  font-family: var(--bento-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.ness-aud-preview-btn:hover {
+  background: rgba(30, 215, 96, 0.24);
+  border-color: rgba(30, 215, 96, 0.72);
+  color: #ffffff;
+}
+
+.ness-aud-preview-btn.is-playing {
+  border-color: #1ED760;
+  background: rgba(30, 215, 96, 0.30);
+  color: #ffffff;
+}
+
+.ness-audio-picker-item.is-selected {
+  background: rgba(168, 85, 247, 0.18) !important;
+  border-color: rgba(168, 85, 247, 0.56) !important;
+}
+
+body.bento-mode.theme-light .ness-picker-dialog {
+  background: linear-gradient(155deg, rgba(250, 252, 255, 0.97) 0%, rgba(238, 243, 250, 0.98) 100%);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-picker-title {
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-picker-sub,
+body.bento-mode.theme-light .ness-picker-hint {
+  color: rgba(15, 23, 42, 0.68);
+}
+body.bento-mode.theme-light .ness-picker-input {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-picker-btn,
+body.bento-mode.theme-light #ness-aud-picker-reset,
+body.bento-mode.theme-light .ness-picker-close,
+body.bento-mode.theme-light .ness-aud-filter-tab {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+body.bento-mode.theme-light .ness-aud-preview-btn {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.36);
+  color: #15803D;
+}
+body.bento-mode.theme-light .ness-aud-filter-tab.is-active {
+  background: rgba(124, 58, 237, 0.16);
+  border-color: rgba(124, 58, 237, 0.48);
+  color: #5B21B6;
+}
+
+/* Live Native Settings Bridges for Bento Shell */
+#bento-root .bento-track-row-title,
+#bento-root .bento-hero-title {
+  font-size: calc(1em * var(--bento-font-scale, 1));
+}
+#bento-root .bento-lyric-line {
+  font-size: calc(14px * var(--bento-font-scale, 1));
+}
+#bento-root .bento-card {
+  opacity: max(0.35, min(1, var(--ness-ui-alpha, 1)));
+}
+body.no-hand #bento-root button,
+body.no-hand #bento-root [role="button"],
+body.no-hand #bento-root .is-clickable {
+  cursor: default !important;
+}
+body.hide-sp-table-cols .track-album-col,
+body.hide-sp-table-cols .track-plays-col,
+body.hide-sp-table-cols .track-date-col {
+  display: none !important;
+}
+body.classic-track-rows .bento-track-row,
+body.classic-track-rows .track-row {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  border-radius: 8px !important;
 }

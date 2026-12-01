@@ -171,3 +171,52 @@ test('DSP acoustic aligner recovers +14s MV intro, -3.5s trimmed intro, 0s synce
   assert.ok(Math.abs(resSlowed.autoScale - 0.82) <= 0.02, `Expected ~0.82 scale, got ${resSlowed.autoScale}`);
 });
 
+test('DSP acoustic aligner prevents false -45s chorus-aliasing shift on soft-verse ballad & trusts 1:1 ytmusic lyrics', () => {
+  // Simulate a ballad (like Tulus - Hati-Hati di Jalan): soft Verse 1 (12..38s) + belted loud Chorus 45s later (57..92s)
+  const sr = 8000;
+  const durSec = 130;
+  const buf = Buffer.alloc(durSec * sr * 8);
+  for (let i = 0; i < durSec * sr; i++) {
+    const t = i / sr;
+    const wave = Math.sin(2 * Math.PI * 440 * t);
+    let midAmp = 0.05;
+    if (t >= 12 && t <= 38) midAmp = 0.14; // soft verse 1
+    else if (t >= 57 && t <= 92) midAmp = 0.82; // loud belted chorus (+45s later)
+    else if (t >= 100 && t <= 122) midAmp = 0.65;
+    const off = i * 8;
+    buf.writeInt16LE(Math.round(midAmp * wave * 32767), off);
+    buf.writeInt16LE(Math.round(0.08 * wave * 32767), off + 2);
+    buf.writeInt16LE(0, off + 4);
+    buf.writeInt16LE(Math.round(midAmp * wave * 32767), off + 6);
+  }
+  const prof = aligner.computeVocalProfileFromPcm(buf);
+  const lines = [
+    { time: 12.1, endTime: 17.2, text: 'Verse line 1', synced: true },
+    { time: 17.2, endTime: 22.0, text: 'Verse line 2', synced: true },
+    { time: 24.5, endTime: 30.0, text: 'Verse line 3', synced: true },
+    { time: 30.0, endTime: 38.0, text: 'Verse line 4', synced: true },
+    { time: 57.0, endTime: 64.0, text: 'Chorus line 1', synced: true },
+    { time: 65.0, endTime: 73.0, text: 'Chorus line 2', synced: true }
+  ];
+
+  // Even without ytmusic guard, ballad gating must NOT jump +45s onto the chorus!
+  const resGeneric = aligner.alignLyricsToVocalProfile(prof, lines, {
+    audioDuration: 242,
+    lyricsDuration: 246
+  });
+  assert.equal(resGeneric.ok, true);
+  assert.equal(resGeneric.autoApplied, false);
+  assert.equal(resGeneric.autoOffsetSec, 0);
+
+  // First-party 1:1 ytmusic timed lyrics must also preserve vocalBins with zero offset
+  const resYtm = aligner.alignLyricsToVocalProfile(prof, lines, {
+    lyricsSource: 'ytmusic',
+    audioDuration: 242,
+    lyricsDuration: 246
+  });
+  assert.equal(resYtm.ok, true);
+  assert.equal(resYtm.autoApplied, false);
+  assert.equal(resYtm.autoOffsetSec, 0);
+  assert.ok(Array.isArray(resYtm.vocalBins) && resYtm.vocalBins.length > 0);
+});
+

@@ -42,7 +42,10 @@
     lyricsReqToken: 0,
     audioTrack: null,
     audioOptions: [],
-    audioReqToken: 0
+    audioReqToken: 0,
+    audioPlatformFilter: 'all',
+    spotifyRef: null,
+    previewAudio: null
   };
 
   function getAuthHeaders(withJson = false) {
@@ -152,9 +155,19 @@
             <input type="text" class="ness-picker-input" id="ness-aud-picker-artist" placeholder="Artis" spellcheck="false" />
             <button type="submit" class="ness-picker-btn primary" id="ness-aud-picker-search-btn">Cari</button>
           </form>
+          <div class="ness-aud-picker-toolbar" id="ness-aud-picker-toolbar">
+            <div class="ness-aud-filter-tabs" id="ness-aud-filter-tabs" role="tablist" aria-label="Filter penyedia">
+              <button type="button" class="ness-aud-filter-tab is-active" data-filter="all">Semua</button>
+              <button type="button" class="ness-aud-filter-tab" data-filter="ytmusic">YT Music</button>
+              <button type="button" class="ness-aud-filter-tab" data-filter="youtube">YouTube</button>
+              <button type="button" class="ness-aud-filter-tab" data-filter="soundcloud">SoundCloud</button>
+            </div>
+            <button type="button" class="ness-picker-btn ness-aud-preview-btn" id="ness-aud-picker-preview-btn" style="display:none;" title="Putar cuplikan resmi Spotify 22 detik untuk mencocokkan suara">Putar Cuplikan Spotify</button>
+          </div>
           <div class="ness-picker-list ness-audio-picker-list" id="ness-aud-picker-list"></div>
           <div class="ness-picker-footer">
-            <span class="ness-picker-hint" id="ness-aud-picker-hint">Sumber yang dipilih akan dikunci permanen untuk lagu ini dan mengganti cache lama.</span>
+            <button type="button" class="ness-picker-btn" id="ness-aud-picker-reset" title="Hapus kunci manual dan cari ulang sumber otomatis">Reset ke Otomatis</button>
+            <span class="ness-picker-hint" id="ness-aud-picker-hint">Sumber yang dipilih akan dikunci permanen dan mengganti cache lama.</span>
             <button type="button" class="ness-picker-btn" id="ness-aud-picker-cancel">Tutup</button>
           </div>
         </div>
@@ -165,6 +178,15 @@
       document.getElementById('ness-aud-picker-close').addEventListener('click', closeAudioPicker);
       document.getElementById('ness-aud-picker-cancel').addEventListener('click', closeAudioPicker);
       document.getElementById('ness-aud-picker-form').addEventListener('submit', (e) => { e.preventDefault(); searchAudioOptions(); });
+      document.getElementById('ness-aud-picker-reset').addEventListener('click', () => resetAudioSourceToAuto());
+      document.getElementById('ness-aud-picker-preview-btn').addEventListener('click', toggleSpotifyRefPreview);
+      audModal.querySelectorAll('.ness-aud-filter-tab').forEach((tabBtn) => {
+        tabBtn.addEventListener('click', () => {
+          st.audioPlatformFilter = tabBtn.getAttribute('data-filter') || 'all';
+          audModal.querySelectorAll('.ness-aud-filter-tab').forEach((b) => b.classList.toggle('is-active', b === tabBtn));
+          renderAudioOptionsList();
+        });
+      });
     }
   }
 
@@ -319,43 +341,71 @@
   // ==========================================================================
   // 2. INTERACTIVE CHANGE AUDIO SOURCE PICKER (Fix Spotify Mismatches)
   // ==========================================================================
-  async function searchAudioOptions() {
-    const tok = ++st.audioReqToken;
-    const title = (document.getElementById('ness-aud-picker-title')?.value || '').trim();
-    const artist = (document.getElementById('ness-aud-picker-artist')?.value || '').trim();
+  function stopSpotifyRefPreview() {
+    if (st.previewAudio) {
+      try { st.previewAudio.pause(); } catch (_) {}
+      try { st.previewAudio.removeAttribute('src'); } catch (_) {}
+      st.previewAudio = null;
+    }
+    const prevBtn = document.getElementById('ness-aud-picker-preview-btn');
+    if (prevBtn) {
+      prevBtn.classList.remove('is-playing');
+      prevBtn.textContent = 'Putar Cuplikan Spotify';
+    }
+  }
+
+  function toggleSpotifyRefPreview() {
+    const refUrl = st.spotifyRef && st.spotifyRef.audioPreviewUrl;
+    const prevBtn = document.getElementById('ness-aud-picker-preview-btn');
+    if (!refUrl || !prevBtn) return;
+    if (st.previewAudio && !st.previewAudio.paused) {
+      stopSpotifyRefPreview();
+      return;
+    }
+    stopSpotifyRefPreview();
+    const mainAudio = deps.getAudioEl && deps.getAudioEl();
+    if (mainAudio && !mainAudio.paused) {
+      try { mainAudio.pause(); } catch (_) {}
+    }
+    const pv = new Audio(refUrl);
+    pv.volume = mainAudio ? Math.max(0.25, Math.min(1, Number(mainAudio.volume) || 0.85)) : 0.85;
+    st.previewAudio = pv;
+    prevBtn.classList.add('is-playing');
+    prevBtn.textContent = 'Hentikan Cuplikan';
+    pv.addEventListener('ended', stopSpotifyRefPreview, { once: true });
+    pv.addEventListener('error', () => {
+      stopSpotifyRefPreview();
+      deps.showToast('Cuplikan Spotify tidak tersedia untuk lagu ini');
+    }, { once: true });
+    pv.play().catch(() => stopSpotifyRefPreview());
+  }
+
+  function renderAudioOptionsList() {
     const listEl = document.getElementById('ness-aud-picker-list');
-    if (listEl) listEl.innerHTML = '<div class="ness-picker-empty">Mencari sumber audio resmi di YT Music, YouTube, &amp; SoundCloud...</div>';
-
-    let options = [];
-    try {
-      const qs = new URLSearchParams({
-        title,
-        artist,
-        duration: String(st.audioTrack && st.audioTrack.duration && st.audioTrack.duration !== 228 ? Math.round(st.audioTrack.duration) : 0)
-      });
-      const res = await fetch(await deps.apiUrl(`/api/audio-options?${qs.toString()}`), { headers: getAuthHeaders(false) });
-      const data = await res.json();
-      options = Array.isArray(data && data.options) ? data.options : [];
-    } catch (_) {}
-
-    if (tok !== st.audioReqToken) return;
-    st.audioOptions = options;
     if (!listEl) return;
     listEl.innerHTML = '';
 
-    if (!options.length) {
-      listEl.innerHTML = '<div class="ness-picker-empty">Tidak ditemukan sumber audio. Coba perbaiki judul atau artis di atas lalu klik Cari.</div>';
+    const activeFilter = st.audioPlatformFilter || 'all';
+    const filtered = activeFilter === 'all'
+      ? st.audioOptions
+      : st.audioOptions.filter((opt) => (opt.platform || '') === activeFilter);
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="ness-picker-empty">Tidak ditemukan sumber audio untuk filter ini. Coba tab Semua atau ubah kata kunci pencarian di atas.</div>';
       return;
     }
 
-    const curId = (st.audioTrack && (st.audioTrack.resolvedYtId || (st.audioTrack._sourceMeta && st.audioTrack._sourceMeta.id) || st.audioTrack.id)) || '';
-    options.forEach((opt) => {
+    const tr = st.audioTrack;
+    const curId = (tr && ((tr._manualSource && tr._manualSource.id) || tr.resolvedYtId || (tr._sourceMeta && tr._sourceMeta.id) || tr.id)) || '';
+    const curPlat = (tr && ((tr._manualSource && tr._manualSource.platform) || (tr._sourceMeta && tr._sourceMeta.platform) || '')) || '';
+    filtered.forEach((opt) => {
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = 'ness-picker-item ness-audio-picker-item' + (curId && opt.id === curId ? ' is-selected' : '');
+      const isCur = Boolean(curId && opt.id === curId && (!curPlat || curPlat === opt.platform));
+      row.className = 'ness-picker-item ness-audio-picker-item' + (isCur ? ' is-selected' : '');
       const platLabel = PLATFORM_LABELS[opt.platform] || opt.platform || 'Audio';
       const officialTag = opt.isOfficial ? '<span class="ness-picker-badge synced">Resmi</span>' : '';
-      const activeTag = (curId && opt.id === curId) ? '<span class="ness-picker-badge">Dipakai</span>' : '';
+      const activeTag = isCur ? '<span class="ness-picker-badge">Dipakai</span>' : '';
       const durStr = formatDur(opt.duration);
       row.innerHTML = `
         <img class="ness-audio-picker-thumb" src="${escapeHtml(opt.thumbnail || '../../assets/ness-sunset.svg')}" alt="" referrerpolicy="no-referrer" />
@@ -363,53 +413,121 @@
           <div class="ness-picker-item-title">${escapeHtml(opt.title || 'Untitled')} ${officialTag} ${activeTag}</div>
           <div class="ness-picker-item-meta">${escapeHtml([opt.artist, platLabel, durStr].filter(Boolean).join(' · '))}</div>
         </div>
-        <span class="ness-audio-picker-cta">Pilih</span>
+        <span class="ness-audio-picker-cta">${isCur ? 'Dipakai' : 'Pilih'}</span>
       `;
       row.addEventListener('click', () => applySelectedAudioSource(opt));
       listEl.appendChild(row);
     });
   }
 
+  async function searchAudioOptions() {
+    const tok = ++st.audioReqToken;
+    const title = (document.getElementById('ness-aud-picker-title')?.value || '').trim();
+    const artist = (document.getElementById('ness-aud-picker-artist')?.value || '').trim();
+    const listEl = document.getElementById('ness-aud-picker-list');
+    const prevBtn = document.getElementById('ness-aud-picker-preview-btn');
+    if (prevBtn) prevBtn.style.display = 'none';
+    if (listEl) listEl.innerHTML = '<div class="ness-picker-empty">Mencari sumber audio resmi di YT Music, YouTube, &amp; SoundCloud...</div>';
+
+    let options = [];
+    let spotifyReference = null;
+    try {
+      const tr = st.audioTrack;
+      const trackId = (tr && (tr._origId || tr.spotifyId || tr.id)) || '';
+      const rawDur = (tr && Number(tr._catalogDuration || tr.duration)) || 0;
+      const qs = new URLSearchParams({
+        title,
+        artist,
+        trackId: String(trackId),
+        duration: String(rawDur && Math.round(rawDur) !== 228 ? Math.round(rawDur) : 0)
+      });
+      const res = await fetch(await deps.apiUrl(`/api/audio-options?${qs.toString()}`), { headers: getAuthHeaders(false) });
+      const data = await res.json();
+      options = Array.isArray(data && data.options) ? data.options : [];
+      spotifyReference = (data && data.spotifyReference) || null;
+      if (data && data.resolvedQuery && data.resolvedQuery.artist) {
+        const aIn = document.getElementById('ness-aud-picker-artist');
+        if (aIn && !aIn.value.trim()) aIn.value = data.resolvedQuery.artist;
+        if (tr && /^(?:various artists|unknown artist)$/i.test(String(tr.artist || '').trim())) {
+          tr.artist = data.resolvedQuery.artist;
+        }
+      }
+    } catch (_) {}
+
+    if (tok !== st.audioReqToken) return;
+    st.audioOptions = options;
+    st.spotifyRef = spotifyReference;
+    if (prevBtn) {
+      prevBtn.style.display = (spotifyReference && spotifyReference.audioPreviewUrl) ? 'inline-flex' : 'none';
+    }
+    if (!options.length && listEl) {
+      listEl.innerHTML = '<div class="ness-picker-empty">Tidak ditemukan sumber audio. Coba perbaiki judul atau artis di atas lalu klik Cari.</div>';
+      return;
+    }
+    renderAudioOptionsList();
+  }
+
   async function applySelectedAudioSource(opt) {
     const track = st.audioTrack;
     if (!track || !opt) return;
+    stopSpotifyRefPreview();
     closeAudioPicker();
     deps.showToast(`Mengalihkan audio ke ${opt.artist || ''} - ${opt.title || ''}...`);
 
-    const prevId = track.resolvedYtId || (track._sourceMeta && track._sourceMeta.id) || track.id || '';
-    const origPlatform = track.platform || 'spotify';
-    const cleanOrigId = track._origId || track.id || '';
+    const prevId = (track._manualSource && track._manualSource.id) || track.resolvedYtId || (track._sourceMeta && track._sourceMeta.id) || track.id || '';
+    const origId = track._origId || track.id || '';
+    const origPlatform = track._origPlatform || (/^(?:sp_|dz_|it_)/i.test(String(origId)) ? (String(origId).startsWith('sp_') ? 'spotify' : (String(origId).startsWith('dz_') ? 'deezer' : 'itunes')) : (track.platform || 'ytmusic'));
+    track._origId = origId;
+    track._origPlatform = origPlatform;
+    const isCatalogTrack = origPlatform === 'spotify' || origPlatform === 'deezer' || origPlatform === 'itunes' || /^(?:sp_|dz_|dz-|it_|it-)/i.test(String(origId));
 
-    // Evict old cached audio file
-    try {
-      const delQs = new URLSearchParams({ id: prevId, title: track.title || '', artist: track.artist || '' });
-      await fetch(await deps.apiUrl(`/api/offline-delete?${delQs.toString()}`), {
-        method: 'POST',
-        headers: getAuthHeaders(false)
-      }).catch(() => {});
-    } catch (_) {}
+    if (typeof window.evictClientTrackCache === 'function') {
+      window.evictClientTrackCache(track, prevId);
+    }
 
     delete track._preloadedStreamUrl;
     delete track._preloadedStreamQuality;
     delete track._preloadedQualityMeta;
+    delete track._preloadedSourceMeta;
     delete track._preloadedAt;
     delete track._cachedId;
+    delete track.streamUrl;
     track.isCached = false;
+    track._forceBustOnce = true;
+    track._nessCacheVerified = true;
+    track._retryCount = 0;
+    track._gaveUp = false;
+    track._errorRetryStage = 0;
 
+    track._manualSource = {
+      id: opt.id,
+      platform: opt.platform || 'ytmusic',
+      url: opt.url || '',
+      userSelected: true
+    };
     track._sourceMeta = {
       id: opt.id,
       title: opt.title || track.title,
       artist: opt.artist || track.artist,
       thumbnail: opt.thumbnail || track.thumbnail || '',
       platform: opt.platform || 'ytmusic',
-      url: opt.url || ''
+      url: opt.url || '',
+      userSelected: true
     };
-    if (opt.platform === 'soundcloud') {
+
+    if (isCatalogTrack) {
+      // Never mutate immutable Spotify/Deezer/iTunes track.id or track.platform so multi-hop switches always stay reversible!
+      track.platform = origPlatform;
+      track.id = origId;
+      track.resolvedYtId = (opt.platform === 'soundcloud') ? '' : opt.id;
+      track.url = opt.url || (opt.platform !== 'soundcloud' && opt.id ? `https://www.youtube.com/watch?v=${opt.id}` : '');
+    } else if (opt.platform === 'soundcloud') {
       track.platform = 'soundcloud';
       track.url = opt.url || '';
       track.resolvedYtId = '';
-      if (!/^sp_/i.test(String(track.id || ''))) track.id = opt.id;
+      if (opt.id) track.id = opt.id;
     } else {
+      track.platform = opt.platform || 'ytmusic';
       track.resolvedYtId = opt.id;
       track.url = opt.url || (opt.id ? `https://www.youtube.com/watch?v=${opt.id}` : '');
     }
@@ -425,11 +543,14 @@
         body: JSON.stringify({
           artist: track.artist || '',
           title: track.title || '',
-          cleanId: cleanOrigId,
+          cleanId: origId,
+          prevId,
           origPlatform,
           resolvedId: opt.id,
           url: opt.url || '',
           platform: opt.platform || 'ytmusic',
+          duration: Number(opt.duration || track._catalogDuration || track.duration) || 0,
+          userSelected: true,
           sourceMeta: track._sourceMeta
         })
       });
@@ -442,14 +563,70 @@
     }
   }
 
+  async function resetAudioSourceToAuto() {
+    const track = st.audioTrack;
+    if (!track) return;
+    stopSpotifyRefPreview();
+    closeAudioPicker();
+    deps.showToast('Mengembalikan sumber audio ke pencarian otomatis resmi...');
+
+    const prevId = (track._manualSource && track._manualSource.id) || track.resolvedYtId || (track._sourceMeta && track._sourceMeta.id) || track.id || '';
+    const origId = track._origId || track.id || '';
+    const origPlatform = track._origPlatform || (/^(?:sp_|dz_|it_)/i.test(String(origId)) ? (String(origId).startsWith('sp_') ? 'spotify' : (String(origId).startsWith('dz_') ? 'deezer' : 'itunes')) : (track.platform || 'ytmusic'));
+
+    if (typeof window.evictClientTrackCache === 'function') {
+      window.evictClientTrackCache(track, prevId);
+    }
+    delete track._manualSource;
+    delete track._sourceMeta;
+    delete track._preloadedStreamUrl;
+    delete track._preloadedStreamQuality;
+    delete track._preloadedQualityMeta;
+    delete track._preloadedSourceMeta;
+    delete track._preloadedAt;
+    delete track._cachedId;
+    delete track.streamUrl;
+    track.resolvedYtId = '';
+    track.platform = origPlatform;
+    track.id = origId;
+    if (/^(?:spotify|deezer|itunes)$/i.test(origPlatform)) track.url = '';
+    track.isCached = false;
+    track._forceBustOnce = true;
+
+    try {
+      await fetch(await deps.apiUrl('/api/reset-track-source'), {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          cleanId: origId,
+          prevId,
+          artist: track.artist || '',
+          title: track.title || '',
+          origPlatform
+        })
+      });
+    } catch (_) {}
+
+    if (typeof deps.onAudioSourceChanged === 'function') {
+      deps.onAudioSourceChanged(track, null);
+    } else if (typeof window.playTrack === 'function' && window.state) {
+      window.playTrack(track, window.state.queue || [track], window.state.queueIndex || 0, window.state.currentTrackContext || 'playlist');
+    }
+  }
+
   function openAudioPicker(trackOverride = null) {
     ensureModalRoot();
+    stopSpotifyRefPreview();
     const track = trackOverride || deps.getActiveTrack();
     if (!track) {
       deps.showToast('Putar lagu terlebih dahulu untuk mengganti sumber audio');
       return;
     }
     st.audioTrack = track;
+    st.audioPlatformFilter = 'all';
+    document.querySelectorAll('#ness-aud-filter-tabs .ness-aud-filter-tab').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-filter') === 'all');
+    });
     const tIn = document.getElementById('ness-aud-picker-title');
     const aIn = document.getElementById('ness-aud-picker-artist');
     if (tIn) tIn.value = track.title || '';
@@ -464,6 +641,7 @@
 
   function closeAudioPicker() {
     st.audioReqToken++;
+    stopSpotifyRefPreview();
     const modal = document.getElementById('ness-audio-picker-modal');
     if (modal) {
       modal.classList.remove('is-open');
