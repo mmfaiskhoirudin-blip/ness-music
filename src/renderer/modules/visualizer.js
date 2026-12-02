@@ -1401,7 +1401,11 @@ window.scrubProgress = scrubProgress;
     document.body.classList.toggle('unfocused', unfocused);
   };
 
+  let lastRendererGcAt = 0;
   var triggerRendererMemoryTrim = () => {
+    const now = Date.now();
+    if (now - lastRendererGcAt < 60000) return;
+    lastRendererGcAt = now;
     try {
       if (typeof window.gc === 'function') {
         window.gc();
@@ -1414,7 +1418,6 @@ window.scrubProgress = scrubProgress;
     setTimeout(triggerRendererMemoryTrim, 800);
   });
   window.addEventListener('focus', () => setUnfocused(false));
-  setInterval(triggerRendererMemoryTrim, 30 * 1000);
 
 
   function updateScrubberPositionFromEvent(e) {

@@ -482,13 +482,24 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       audioEngine.setNormalizeGainDb(0);
     }
   }
-  setInterval(() => {
+  let levelWatcherTimer = null;
+  function stopLevelWatcher() {
+    if (levelWatcherTimer) {
+      clearInterval(levelWatcherTimer);
+      levelWatcherTimer = null;
+    }
+  }
+  function tickLevelWatcher() {
     const audio = el.nativeAudio;
-    if (!audioEngine || !audioEngine.getLevelDb || !audio || audio.paused || !state.isPlaying) return;
+    if (!audioEngine || !audioEngine.getLevelDb || !audio || audio.paused || !state.isPlaying) {
+      stopLevelWatcher();
+      return;
+    }
     if (!normalizeEnabled()) {
       if (levelAvgDb > -120 || (audioEngine.normGain && Math.abs(audioEngine.normGain.gain.value - 1.0) > 0.02)) {
         resetLevelWatcher();
       }
+      stopLevelWatcher();
       return;
     }
     const db = audioEngine.getLevelDb();
@@ -498,7 +509,29 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       const gainDb = Math.max(-3.5, Math.min(6, -12 - levelAvgDb));
       audioEngine.setNormalizeGainDb(gainDb);
     }
-  }, 100);
+  }
+  function syncLevelWatcher() {
+    const audio = el.nativeAudio;
+    if (!normalizeEnabled()) {
+      stopLevelWatcher();
+      if (levelAvgDb > -120 || (audioEngine && audioEngine.normGain && Math.abs(audioEngine.normGain.gain.value - 1.0) > 0.02)) {
+        resetLevelWatcher();
+      }
+      return;
+    }
+    if (audio && !audio.paused && state.isPlaying) {
+      if (!levelWatcherTimer) levelWatcherTimer = setInterval(tickLevelWatcher, 100);
+    } else {
+      stopLevelWatcher();
+    }
+  }
+  window.syncLevelWatcher = syncLevelWatcher;
+  if (el.nativeAudio) {
+    el.nativeAudio.addEventListener('play', syncLevelWatcher);
+    el.nativeAudio.addEventListener('playing', syncLevelWatcher);
+    el.nativeAudio.addEventListener('pause', stopLevelWatcher);
+    el.nativeAudio.addEventListener('ended', stopLevelWatcher);
+  }
 
 
   var lastfmState = {
@@ -4282,7 +4315,13 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       });
     });
     window.addEventListener('resize', updateTabLine);
-    setInterval(() => refresh(false), 700);
+    if (!document.body.classList.contains('bento-mode')) {
+      setInterval(() => {
+        if (!document.body.classList.contains('bento-mode') && panel.classList.contains('open')) {
+          refresh(false);
+        }
+      }, 700);
+    }
     localStorage.removeItem('riff_queue_panel_open');
   }
 
