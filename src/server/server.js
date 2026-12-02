@@ -4378,7 +4378,8 @@ async function fetchSpotifySearchPool(qStr, limit = 24) {
   // 1) Authenticated Spotify Web API search (when user connected Spotify in Settings -> Integrations)
   try {
     loadSpotifyAuth();
-    if (spotifyAuth && (spotifyAuth.token || spotifyAuth.refreshToken)) {
+    const spAuth = getSpotifyAuth();
+    if (spAuth && (spAuth.token || spAuth.refreshToken)) {
       const spResp = await spotifyGetWithRetry(
         `https://api.spotify.com/v1/search?type=track&limit=${cap}&q=${encodeURIComponent(q)}`
       );
@@ -8582,7 +8583,7 @@ const importersRoutes = createImportersRoutes(serverCtx, spotifyOAuthRoutes, dis
 const lyricsServiceRoutes = createLyricsServiceRoutes(serverCtx, importersRoutes);
 
 const { DEFAULT_LFM_KEY, callDeepLTranslate, handleTranslate, handleLastFmRoute } = lastfmTranslateRoutes;
-const { SPOTIFY_SCOPES, SPOTIFY_CALLBACK_PORT, loadSpotifyAuth, clearStoredSpotifyAuth, getSpotifyRedirectUri, ensureSpotifyCallbackServer, closeSpotifyCallbackServer, handleSpotifyCallbackRequest, getSpotifyAccessToken, spotifyGetWithRetry, handleSpotifyLibrary, handleSpotifyAuthStart, handleSpotifyStatus, handleSpotifyLogout } = spotifyOAuthRoutes;
+const { SPOTIFY_SCOPES, SPOTIFY_CALLBACK_PORT, getSpotifyAuth, loadSpotifyAuth, clearStoredSpotifyAuth, getSpotifyRedirectUri, ensureSpotifyCallbackServer, closeSpotifyCallbackServer, handleSpotifyCallbackRequest, getSpotifyAccessToken, spotifyGetWithRetry, handleSpotifyLibrary, handleSpotifyAuthStart, handleSpotifyStatus, handleSpotifyLogout } = spotifyOAuthRoutes;
 const { handleDownload, handleTmpFile, handleEncode } = downloadEncodeRoutes;
 const { fetchItunesJson, fetchSpotifyEmbedByKind, fetchSpotifyPublicEmbedEntity, handleAlbumSearch, handlePlaylistSearch, handleAlbumTracks, handleHotPicks, fetchColdStartDiscoveryByGenre, buildHomeFeed } = discoveryRoutes;
 const { SPOTIFY_PATHFINDER_URL, handleBrandIcon, handleSpotifyImport, fetchHtmlWithRedirects, handleAppleImport, YANDEX_API, YANDEX_HEADERS, normalizeYandexTrack, handleYandexImport, parseSmartArtistAndTitle, handlePlaylistImport, handleTikTokImport, decodeHtmlEntities, handleVkImport } = importersRoutes;

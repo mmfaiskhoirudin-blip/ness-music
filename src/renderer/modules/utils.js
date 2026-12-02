@@ -1768,7 +1768,8 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
       const active = !toggleNormalize.classList.contains('active');
       toggleNormalize.classList.toggle('active', active);
       localStorage.setItem('riff_audio_normalize', active ? '1' : '0');
-      if (!active) resetLevelWatcher();
+      if (typeof window.syncLevelWatcher === 'function') window.syncLevelWatcher();
+      else if (!active) resetLevelWatcher();
     });
   }
 

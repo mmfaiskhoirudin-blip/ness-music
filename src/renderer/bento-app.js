@@ -1914,6 +1914,7 @@
             window.audioEngine._updateOutputStage();
             window.audioEngine._applyMasterVolume();
           }
+          if (typeof window.syncLevelWatcher === 'function') window.syncLevelWatcher();
           updateLiveAudioSpecReadout();
         });
       }

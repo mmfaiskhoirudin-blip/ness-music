@@ -519,7 +519,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
       return;
     }
-    if (audio && !audio.paused && state.isPlaying) {
+    if (audio && !audio.paused && !audio.ended) {
       if (!levelWatcherTimer) levelWatcherTimer = setInterval(tickLevelWatcher, 100);
     } else {
       stopLevelWatcher();
@@ -2384,6 +2384,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       state.isLoadingTrack = false;
       clearPlaybackStallTimer();
       state.isPlaying = true;
+      syncLevelWatcher();
       state.consecutivePlayFailures = 0;
       if (state.currentTrack) state.currentTrack._retryCount = 0;
       preloadedTrack10sFired = true;

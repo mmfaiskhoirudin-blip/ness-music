@@ -6957,10 +6957,12 @@ function bindCoverHoldZoom(wrapEl) {
   }
 
   async function openCssEditor() {
+    const overlay = document.getElementById('css-editor');
+    const host = document.getElementById('css-editor-host');
+    if (!overlay || !host) return;
     if (typeof closeSettingsModal === 'function') {
       closeSettingsModal();
     }
-    const overlay = document.getElementById('css-editor');
     overlay.classList.remove('hidden');
     let monaco;
     try { monaco = await loadMonaco(); } catch (e) { overlay.classList.add('hidden'); showToast('Could not load the CSS editor', 'error'); return; }

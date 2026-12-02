@@ -7319,7 +7319,12 @@ body:not(.mini) #btn-mini-lyrics {
   background-image: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-surface) var(--hl), transparent), color-mix(in srgb, var(--md-sys-color-on-surface) var(--hl), transparent));
   transition: --hl .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease, opacity .18s ease, border-radius .22s cubic-bezier(.2, 0, 0, 1), transform .2s cubic-bezier(.2, 0, 0, 1) !important;
 }
-
+:is(.btn-pill-primary, .btn-outline-pill, .chip-btn, .preset-chip, .theme-mode-btn, .format-chip, .quality-chip, .hq-preset-chip, .eq-preset-chip, .sp-preset-btn, .sp-modes button) {
+  border-radius: 10px !important;
+}
+:is(.btn-icon-pill, .control-btn, .rail-icon-btn) {
+  border-radius: 50%;
+}
 
 @media (hover: hover) {
   :is(.btn-pill-primary, .btn-outline-pill, .chip-btn, .preset-chip, .settings-nav-btn, .theme-mode-btn, .btn-icon-pill, .control-btn, .rail-icon-btn, .titlebar-btn):not(:disabled):hover { --hl: 8%; }
@@ -7643,6 +7648,10 @@ body.is-resizing-panel .right-panel, body.is-resizing-panel main {
 #custom-bg { position: fixed; inset: 0; overflow: hidden; contain: layout paint; isolation: isolate; pointer-events: none; }
 #custom-bg video, #custom-bg img { display: block; object-fit: cover; backface-visibility: hidden; }
 
+body.has-video-bg .cache-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
 .ct-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
 .ct-head .settings-section-title { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--md-sys-color-on-surface); opacity: 1; margin-bottom: 4px; }
@@ -9695,6 +9704,12 @@ body.perf .cc-float-time {
   transition: none !important;
 }
 
+:is(.sp-hero-play-btn, .sp-quiet-icon-btn, #playlist-sort-trigger):is(:hover, :active, .pressed) {
+  transform: none !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
 
 .sleep-timer-options {
   display: flex;

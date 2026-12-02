@@ -126,6 +126,9 @@ test('extracted route files contain zero leaked bare mutable globals from server
       assert.equal(/(?<![.\w$])spotifyCallbackServer(?![\w$])/.test(src), false, `${f} still references bare spotifyCallbackServer`);
     }
   }
+  const mainServerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'server', 'server.js'), 'utf8');
+  assert.equal(/(?<![.\w$])spotifyAuth(?![\w$])/.test(mainServerSrc), false, 'server.js still references bare spotifyAuth');
+  assert.equal(/(?<![.\w$])spotifyCallbackServer(?![\w$])/.test(mainServerSrc), false, 'server.js still references bare spotifyCallbackServer');
 });
 
 test('server.js preserves public exports and responds cleanly on extracted routes', async () => {
