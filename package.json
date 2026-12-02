@@ -18,7 +18,7 @@
     "dist:win": "electron-builder --win",
     "dist:dir": "electron-builder --dir",
     "lint": "node scripts/build-check.js",
-    "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/stream-guard.test.js scripts/port-isolation.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js",
+    "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/stream-guard.test.js scripts/port-isolation.test.js scripts/server-routes-contract.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js",
     "clean": "rm -rf dist"
   },
   "build": {
