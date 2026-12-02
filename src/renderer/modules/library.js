@@ -93,7 +93,7 @@ window.HomeCache = HomeCache;
         }
       } catch (_) {}
     }
-    if (!port) port = (state && state.serverPort) || 38472;
+    if (!port) port = (state && state.serverPort) || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
     const tok = (window.electronAPI && window.electronAPI.serverToken) || (state && state.serverToken) || '';
     const headers = tok ? { 'x-riff-token': tok } : {};
     return { port, headers };
@@ -1484,7 +1484,7 @@ window.HomeCache = HomeCache;
 
     let recs = [];
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const res = await fetch(`http://127.0.0.1:${port}/api/vibe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2922,7 +2922,7 @@ window.HomeCache = HomeCache;
 
     let recs = [];
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const res = await fetch(`http://127.0.0.1:${port}/api/vibe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

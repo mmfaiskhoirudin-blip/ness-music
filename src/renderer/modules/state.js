@@ -708,3 +708,26 @@ window.defaultVfx = defaultVfx;
 window.DEFAULT_AUDIO_SETTINGS = DEFAULT_AUDIO_SETTINGS;
 window.DEFAULT_HQ_SETTINGS = DEFAULT_HQ_SETTINGS;
 
+var NESS_DEFAULT_PORT = 38479;
+function getNessServerPort() {
+  const preloaded = Number(window.electronAPI && window.electronAPI.serverPort);
+  if (Number.isFinite(preloaded) && preloaded > 0) return preloaded;
+  const fromState = Number(window.state && window.state.serverPort);
+  if (Number.isFinite(fromState) && fromState > 0) return fromState;
+  return NESS_DEFAULT_PORT;
+}
+function nessApiUrl(pathAndQuery) {
+  const suffix = String(pathAndQuery || '');
+  const normPath = suffix.startsWith('/') ? suffix : '/' + suffix;
+  return 'http://127.0.0.1:' + getNessServerPort() + normPath;
+}
+function nessAuthHeaders(extra) {
+  const tok = (window.electronAPI && window.electronAPI.serverToken) || (window.state && window.state.serverToken) || '';
+  const base = tok ? { 'x-riff-token': tok } : {};
+  return extra ? Object.assign(base, extra) : base;
+}
+window.NESS_DEFAULT_PORT = NESS_DEFAULT_PORT;
+window.getNessServerPort = getNessServerPort;
+window.nessApiUrl = nessApiUrl;
+window.nessAuthHeaders = nessAuthHeaders;
+

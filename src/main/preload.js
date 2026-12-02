@@ -6,6 +6,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const arg = process.argv.find((a) => a.startsWith('--riff-token='));
     return arg ? arg.slice('--riff-token='.length) : '';
   })(),
+  serverPort: (() => {
+    const arg = process.argv.find((a) => a.startsWith('--ness-port='));
+    const n = arg ? parseInt(arg.slice('--ness-port='.length), 10) : 0;
+    return (Number.isFinite(n) && n > 0 && n <= 65535) ? n : 0;
+  })(),
   minimizeWindow: () => ipcRenderer.send('window-minimize'),
   maximizeWindow: () => ipcRenderer.send('window-maximize'),
   closeWindow: () => ipcRenderer.send('window-close'),

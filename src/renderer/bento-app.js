@@ -201,12 +201,12 @@
   function syncDesktopServerPort(port) {
     if (!Number.isFinite(port) || port <= 0) return;
     if (window.state) window.state.serverPort = port;
-    // If another Riff instance holds 38472 and NESS fell back to another port,
-    // redirect any stale core calls targeting 38472 to NESS's own internal server.
-    if (port !== 38472 && !desktopFallbackFetchPatched && typeof window.fetch === 'function') {
+    // If another instance holds default NESS port 38479 and NESS fell back to another port,
+    // redirect any stale calls targeting 38479 to NESS's own active internal server.
+    if (port !== 38479 && !desktopFallbackFetchPatched && typeof window.fetch === 'function') {
       desktopFallbackFetchPatched = true;
       const baseFetch = window.fetch.bind(window);
-      const STALE_PORT_RE = /^http:\/\/(?:127\.0\.0\.1|localhost):38472(\/api(?:\/|\?|$))/i;
+      const STALE_PORT_RE = /^http:\/\/(?:127\.0\.0\.1|localhost):38479(\/api(?:\/|\?|$))/i;
       window.fetch = function nessDesktopPortFetch(input, init) {
         if (typeof input === 'string' && STALE_PORT_RE.test(input)) {
           return baseFetch(input.replace(STALE_PORT_RE, `http://127.0.0.1:${port}$1`), init);
@@ -224,31 +224,36 @@
       syncDesktopServerPort(cachedServerPort);
       return cachedServerPort;
     }
+    const syncPort = Number(window.electronAPI && window.electronAPI.serverPort);
+    if (Number.isFinite(syncPort) && syncPort > 0) {
+      cachedServerPort = syncPort;
+      syncDesktopServerPort(syncPort);
+      return syncPort;
+    }
     if (!cachedServerPortPromise) {
       const api = window.electronAPI;
       if (api && typeof api.getServerPort === 'function') {
         cachedServerPortPromise = Promise.resolve(api.getServerPort())
           .then((port) => {
-            const parsed = Number(port) || 38472;
+            const parsed = Number(port) || 38479;
             cachedServerPort = parsed;
             syncDesktopServerPort(parsed);
             return parsed;
           })
           .catch(() => {
             cachedServerPortPromise = null;
-            return 38472;
+            return 38479;
           });
       } else {
-        return 38472;
+        return 38479;
       }
     }
     return cachedServerPortPromise;
   }
 
-  // Re-sync state.serverPort immediately after modules/ui.js:255 resets it to 38472
   if (window.electronAPI && !window.electronAPI.__isWebShim) {
     resolveServerPort().then((port) => {
-      if (port === 38472) return;
+      if (port === 38479) return;
       const reconcileToolsModal = () => {
         const token = window.electronAPI && window.electronAPI.serverToken;
         fetch(`http://127.0.0.1:${port}/api/tools/status`, {

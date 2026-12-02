@@ -568,7 +568,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (!meta.title || !meta.artist) return;
     const dur = typeof getReliableTrackDuration === 'function' ? getReliableTrackDuration() : (track.duration || 0);
     try {
-      const r = await fetch('http://127.0.0.1:' + (state.serverPort || 38472) + '/api/lastfm/now-playing', {
+      const r = await fetch('http://127.0.0.1:' + (state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479)) + '/api/lastfm/now-playing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -595,7 +595,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (!meta.title || !meta.artist) return;
     const dur = typeof getReliableTrackDuration === 'function' ? getReliableTrackDuration() : (track.duration || 0);
     try {
-      const r = await fetch('http://127.0.0.1:' + (state.serverPort || 38472) + '/api/lastfm/scrobble', {
+      const r = await fetch('http://127.0.0.1:' + (state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479)) + '/api/lastfm/scrobble', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1843,7 +1843,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   }
 
   async function buildAutoplayCandidates() {
-    const port = state.serverPort || 38472;
+    const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
     const queue = (state.queue || []).filter(Boolean);
     const seenIds = new Set();
     const seenKeys = new Set();
@@ -1987,7 +1987,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (((state.queue.length - 1 - state.queueIndex) < 5 || state._autoplayPool.length < 3) && !state._autoplayBuffering) {
       state._autoplayBuffering = true;
       try {
-        const port = state.serverPort || 38472;
+        const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
         const seeds = (state._autoplayAnchorSeeds && state._autoplayAnchorSeeds.length)
           ? state._autoplayAnchorSeeds
           : [{
@@ -3505,7 +3505,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         statusEl.classList.remove('hidden');
       }
       try {
-        const port = state.serverPort || 38472;
+        const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
         const res = await fetch(`http://127.0.0.1:${port}/api/lastfm/token`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3598,7 +3598,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
 
       try {
-        const port = state.serverPort || 38472;
+        const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
         const res = await fetch(`http://127.0.0.1:${port}/api/lastfm/mobile-session`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3876,7 +3876,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (!force && remaining > 3) return false;
     state._waveReplenishBusy = true;
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const taste = typeof computeTasteProfile === 'function' ? await computeTasteProfile() : { seeds: [], topArtists: [] };
       const baseAvoid = typeof getWaveAvoid === 'function' ? getWaveAvoid() : { ids: [], keys: [], artists: [] };
       const seenIds = new Set(Array.isArray(baseAvoid.ids) ? baseAvoid.ids : []);

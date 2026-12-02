@@ -193,7 +193,7 @@
     // Server & app info
     getServerPort: async () => {
       const info = await getInfo();
-      return info.port || 38472;
+      return info.port || 38479;
     },
     getAppVersion: async () => {
       const info = await getInfo();

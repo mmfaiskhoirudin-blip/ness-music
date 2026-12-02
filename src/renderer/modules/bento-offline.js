@@ -12,8 +12,9 @@
   };
 
   function getServerPort() {
+    if (typeof window.getNessServerPort === 'function') return window.getNessServerPort();
     if (window.state && window.state.serverPort) return window.state.serverPort;
-    return 38472;
+    return 38479;
   }
 
   function makeTrackKey(t) {

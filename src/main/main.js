@@ -431,7 +431,7 @@ function runGUI() {
                                    useContentSize: true,
                                    webPreferences: {
                                      preload: path.join(__dirname, 'preload.js'),
-                                   additionalArguments: [`--riff-token=${getServerToken()}`],
+                                   additionalArguments: [`--riff-token=${getServerToken()}`, `--ness-port=${serverPort}`],
                                    nodeIntegration: false,
                                    contextIsolation: true,
                                    webSecurity: false,

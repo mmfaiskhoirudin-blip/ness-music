@@ -999,7 +999,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
     const missing = texts.filter(s => !dict.has(s));
     if (missing.length > 0) {
       try {
-        const port = state.serverPort || 38472;
+        const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
         const deeplKey = localStorage.getItem('riff_deepl_api_key') || '';
         const res = await fetch(`http://127.0.0.1:${port}/api/i18n-batch`, {
           method: 'POST',
@@ -1085,7 +1085,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
   }
   async function resolveFullTrackStreamForShare(track) {
     if (!track) return '';
-    const port = state.serverPort || 38472;
+    const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
     try {
       const streamInfoUrl = `http://127.0.0.1:${port}/api/stream-info?url=${encodeURIComponent(track.url || '')}&id=${encodeURIComponent(track.id || '')}&platform=${encodeURIComponent(track.platform || state.platform || 'youtube')}&title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.artist || '')}&duration=${encodeURIComponent(track.duration || 0)}&forShare=1`;
       const ctrl = new AbortController();
@@ -1188,7 +1188,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
         proxyUrl: activeProxyUrl
       };
 
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       fetch(`http://127.0.0.1:${port}/api/proxy-config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1351,7 +1351,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
         btnProxyTest.disabled = true;
         showToast('Testing proxy connection...');
         try {
-          const port = state.serverPort || 38472;
+          const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
           const res = await fetch(`http://127.0.0.1:${port}/api/proxy-test`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

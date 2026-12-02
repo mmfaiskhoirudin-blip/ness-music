@@ -36,7 +36,7 @@
   };
 
   let deps = {
-    apiUrl: async (p) => `http://127.0.0.1:${(window.state && window.state.serverPort) || 38472}${p}`,
+    apiUrl: async (p) => `http://127.0.0.1:${(window.state && window.state.serverPort) || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479)}${p}`,
     showToast: () => {},
     getAudioEl: () => document.getElementById('native-audio'),
     getActiveTrack: () => (window.state && window.state.currentTrack) || null

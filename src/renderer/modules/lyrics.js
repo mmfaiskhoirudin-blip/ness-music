@@ -451,7 +451,7 @@ window.updateLyricsBadge = updateLyricsBadge;
 
       let data = lyricsSessionCache.get(lyricsCacheKey);
       if (!data) {
-        const port = state.serverPort || 38472;
+        const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
         const onlineParam = !getAdv('online_lyrics', true) ? '0' : '1';
         const curDur = (el.nativeAudio && !state.audioDurationStale && Number.isFinite(el.nativeAudio.duration) && el.nativeAudio.duration > 20)
           ? Math.round(el.nativeAudio.duration)

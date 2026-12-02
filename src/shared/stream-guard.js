@@ -107,7 +107,22 @@ function selectAutoCacheFilesToPrune(entries, maxBytes) {
   return toRemove;
 }
 
+const NESS_DEFAULT_PORT = 38479;
+
+function parseNessPortFromArgv(argv, fallback = NESS_DEFAULT_PORT) {
+  if (Array.isArray(argv)) {
+    const arg = argv.find((a) => typeof a === 'string' && a.startsWith('--ness-port='));
+    if (arg) {
+      const n = parseInt(arg.slice('--ness-port='.length), 10);
+      if (Number.isFinite(n) && n > 0 && n <= 65535) return n;
+    }
+  }
+  return fallback;
+}
+
 module.exports = {
+  NESS_DEFAULT_PORT,
+  parseNessPortFromArgv,
   isYoutubeBotBlockError,
   isYoutubeUrl,
   shouldSkipYoutubeYtDlp,

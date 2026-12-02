@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../shared/platform');
 
-const DEFAULT_PORT = 38472;
+const DEFAULT_PORT = 38479;
 const PORT_FILE = path.join(DATA_DIR, 'server-port');
 
 function streamUrl() {

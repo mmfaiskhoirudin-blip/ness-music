@@ -255,7 +255,7 @@ window.customThemes = customThemes;
                           audioDurationStale: false,
                           currentAbortController: null,
                           presetToRenameId: null,
-                          serverPort: 38472,
+                          serverPort: (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479),
                           discordRpcEnabled: safeJson('devsize_discord_rpc', true),
                           lastBroadcastStateKey: null,
                           syncTimeout: null,
@@ -8890,7 +8890,7 @@ function bindCoverHoldZoom(wrapEl) {
     }
 
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const res = await fetch(`http://127.0.0.1:${port}/api/trending?region=${encodeURIComponent(region)}&artists=${encodeURIComponent(topArtists.join(','))}`);
       const data = await res.json();
       if (data && data.success && Array.isArray(data.tracks) && data.tracks.length > 0) {
@@ -9998,7 +9998,7 @@ function bindCoverHoldZoom(wrapEl) {
 
   function initDefaultSettingsStudio() {
     const studioEl = document.getElementById('setting-default-studio');
-    const port = (window.state && window.state.serverPort) || (typeof state !== 'undefined' && state.serverPort) || 38472;
+    const port = (window.state && window.state.serverPort) || (typeof state !== 'undefined' && state.serverPort) || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
     fetch(`http://127.0.0.1:${port}/api/default-settings`)
       .then(res => res.json())
       .then(data => {
@@ -10057,7 +10057,7 @@ function bindCoverHoldZoom(wrapEl) {
             defs[k] = localStorage.getItem(k);
           }
 
-          const port = (window.state && window.state.serverPort) || (typeof state !== 'undefined' && state.serverPort) || 38472;
+          const port = (window.state && window.state.serverPort) || (typeof state !== 'undefined' && state.serverPort) || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
           const token = (window.electronAPI && window.electronAPI.serverToken) || '';
           const res = await fetch(`http://127.0.0.1:${port}/api/save-default-settings`, {
             method: 'POST',
@@ -10690,7 +10690,7 @@ function bindCoverHoldZoom(wrapEl) {
       return;
     }
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const res = await fetch(`http://127.0.0.1:${port}/api/net-check`);
       const data = await res.json();
       if (data && data.online === false) {
@@ -10709,7 +10709,7 @@ function bindCoverHoldZoom(wrapEl) {
 
   async function verifyOnlineConnection() {
     try {
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const res = await fetch(`http://127.0.0.1:${port}/api/net-check`, { signal: AbortSignal.timeout(4500) });
       const data = await res.json();
       if (data && data.online) return true;
@@ -11318,7 +11318,7 @@ function bindCoverHoldZoom(wrapEl) {
       if (document.body && document.body.classList.contains('bento-mode')) return;
       const row = document.getElementById('sp-chart');
       if (!row) return;
-      const port = state.serverPort || 38472;
+      const port = state.serverPort || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479);
       const country = localStorage.getItem('riff_chart_country') || 'us';
       const lbl = document.getElementById('sp-chart-country-label');
       if (lbl) lbl.textContent = getCountryLabel(country);
