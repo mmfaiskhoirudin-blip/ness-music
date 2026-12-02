@@ -128,7 +128,7 @@ window.customThemes = customThemes;
   var SF_FONT_STACK = `-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif`;
 
   function ensureSfFontLoaded() {
-    if (!document.getElementById('font-sf-pro')) {
+    if (!document.getElementById('font-sf-pro') && !document.getElementById('riff-font-sf-pro') && !document.querySelector('link[href*="sf-pro-display"]')) {
       const link = document.createElement('link');
       link.id = 'font-sf-pro';
       link.rel = 'stylesheet';
@@ -138,7 +138,7 @@ window.customThemes = customThemes;
   }
 
   function ensureInterFontLoaded() {
-    if (!document.getElementById('font-inter')) {
+    if (!document.getElementById('font-inter') && !document.getElementById('riff-font-inter') && !document.querySelector('link[href*="family=Inter"]')) {
       const link = document.createElement('link');
       link.id = 'font-inter';
       link.rel = 'stylesheet';
@@ -5707,7 +5707,7 @@ function bindCoverHoldZoom(wrapEl) {
     if (!validPacks.includes(pack)) pack = 'material';
     document.body.setAttribute('data-icon-pack', pack);
 
-    let msLink = document.getElementById('google-fonts-material-symbols');
+    let msLink = document.getElementById('google-fonts-material-symbols') || document.querySelector('link[href*="Material+Symbols"]');
     if (!msLink) {
       msLink = document.createElement('link');
       msLink.id = 'google-fonts-material-symbols';
@@ -6493,7 +6493,7 @@ function bindCoverHoldZoom(wrapEl) {
         btn.type = 'button';
         btn.className = 'app-icon-option' + (saved === item.id ? ' active' : '');
         btn.dataset.icon = item.id;
-        btn.innerHTML = '<div class="app-icon-option-box"><img src="' + resolveAppIconSrc(item.id) + '" alt="' + item.label + '" draggable="false" /></div><span class="app-icon-option-label">' + item.label + '</span>';
+        btn.innerHTML = '<div class="app-icon-option-box"><img src="' + resolveAppIconSrc(item.id) + '" alt="' + item.label + '" loading="lazy" decoding="async" width="44" height="44" draggable="false" /></div><span class="app-icon-option-label">' + item.label + '</span>';
         btn.addEventListener('click', () => applyHomeAppIcon(item.id));
         grid.appendChild(btn);
       });
@@ -7276,40 +7276,47 @@ function bindCoverHoldZoom(wrapEl) {
       e.stopPropagation();
       const willOpen = !audioOutputDropdown.classList.contains('open');
       audioOutputDropdown.classList.toggle('open');
-      if (willOpen) refreshAudioOutputDevices().catch(() => {});
+      if (willOpen) { ensureAudioDeviceChangeListener(); refreshAudioOutputDevices().catch(() => {}); }
     });
     document.addEventListener('click', () => {
       audioOutputDropdown.classList.remove('open');
     });
   }
 
-  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-    navigator.mediaDevices.addEventListener('devicechange', async () => {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
-        const currentIds = new Set(audioOutputs.map(d => d.deviceId));
+  let _audioDeviceChangeBound = false;
+  function ensureAudioDeviceChangeListener() {
+    if (_audioDeviceChangeBound) return;
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      _audioDeviceChangeBound = true;
+      navigator.mediaDevices.addEventListener('devicechange', async () => {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
+          const currentIds = new Set(audioOutputs.map(d => d.deviceId));
 
-        const decreased = (knownAudioOutputIds.size > 0 && audioOutputs.length < knownAudioOutputIds.size);
-        const activeLost = (currentAudioOutputDeviceId && currentAudioOutputDeviceId !== 'default' && !currentIds.has(currentAudioOutputDeviceId));
+          const decreased = (knownAudioOutputIds.size > 0 && audioOutputs.length < knownAudioOutputIds.size);
+          const activeLost = (currentAudioOutputDeviceId && currentAudioOutputDeviceId !== 'default' && !currentIds.has(currentAudioOutputDeviceId));
 
-        if (state.isPlaying && (decreased || activeLost)) {
-          if (typeof pauseSmooth === 'function') {
-            pauseSmooth();
-          } else if (el.nativeAudio) {
-            el.nativeAudio.pause();
+          if (state.isPlaying && (decreased || activeLost)) {
+            if (typeof pauseSmooth === 'function') {
+              pauseSmooth();
+            } else if (el.nativeAudio) {
+              el.nativeAudio.pause();
+            }
           }
+
+          await refreshAudioOutputDevices();
+        } catch (e) {
+          console.warn('devicechange error:', e);
         }
-
-        await refreshAudioOutputDevices();
-      } catch (e) {
-        console.warn('devicechange error:', e);
-      }
-    });
+      });
+    }
   }
+  window.ensureAudioDeviceChangeListener = ensureAudioDeviceChangeListener;
 
-  // Avoid spawning Chromium's ~135MB Video Capture utility process on boot unless a custom sink is saved
+  // Avoid spawning Chromium's ~130MB VideoCaptureService utility process on boot unless a custom sink is saved
   if (currentAudioOutputDeviceId && currentAudioOutputDeviceId !== 'default') {
+    ensureAudioDeviceChangeListener();
     refreshAudioOutputDevices().then(() => {
       applyAudioOutputDevice(currentAudioOutputDeviceId);
     });

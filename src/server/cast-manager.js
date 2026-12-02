@@ -10,18 +10,32 @@ let CastClient = null;
 let DefaultMediaReceiver = null;
 let createMdns = null;
 let MediaRendererClient = null;
+let castDepsLoaded = false;
 
-try {
-  const castv2 = require('castv2-client');
-  CastClient = castv2.Client;
-  DefaultMediaReceiver = castv2.DefaultMediaReceiver;
-} catch (_) {}
-try {
-  createMdns = require('multicast-dns');
-} catch (_) {}
-try {
-  MediaRendererClient = require('upnp-mediarenderer-client');
-} catch (_) {}
+function ensureCastDeps() {
+  if (castDepsLoaded) return;
+  castDepsLoaded = true;
+  try {
+    const castv2 = require('castv2-client');
+    CastClient = castv2.Client;
+    DefaultMediaReceiver = castv2.DefaultMediaReceiver;
+  } catch (_) {}
+  try {
+    createMdns = require('multicast-dns');
+  } catch (_) {}
+  try {
+    MediaRendererClient = require('upnp-mediarenderer-client');
+  } catch (_) {}
+}
+
+function hasPackageResolvable(pkgName) {
+  try {
+    require.resolve(pkgName);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 const discoveredDevices = new Map();
 let relayServer = null;
@@ -83,6 +97,7 @@ function parseXmlTag(xml, tag) {
 
 function discoverChromecast(timeoutMs = 2500) {
   return new Promise((resolve) => {
+    ensureCastDeps();
     if (!createMdns) return resolve([]);
     const found = new Map();
     const srvRecords = new Map();
@@ -399,6 +414,7 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
   const relay = await prepareRelayUrl({ streamUrl, coverUrl: cover, contentType, serverToken });
 
   if (target.protocol === 'chromecast') {
+    ensureCastDeps();
     if (!CastClient || !DefaultMediaReceiver) {
       return { ok: false, error: 'Engine Chromecast belum terpasang.' };
     }
@@ -463,6 +479,7 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
   }
 
   if (target.protocol === 'dlna') {
+    ensureCastDeps();
     if (!MediaRendererClient || !target.location) {
       return { ok: false, error: 'Engine DLNA atau lokasi TV tidak valid.' };
     }
@@ -585,8 +602,8 @@ function getStatus() {
     lanIp: getLanIpAddress(),
     relayPort,
     supportedProtocols: {
-      chromecast: Boolean(CastClient && createMdns),
-      dlna: Boolean(MediaRendererClient)
+      chromecast: castDepsLoaded ? Boolean(CastClient && createMdns) : (hasPackageResolvable('castv2-client') && hasPackageResolvable('multicast-dns')),
+      dlna: castDepsLoaded ? Boolean(MediaRendererClient) : hasPackageResolvable('upnp-mediarenderer-client')
     },
     activeCast: getPublicActiveCast(),
     cachedDevices: Array.from(discoveredDevices.values())

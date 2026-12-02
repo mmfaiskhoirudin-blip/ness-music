@@ -75,10 +75,43 @@ function buildSoundCloudFallbackQueries(artist = '', title = '', rawQuery = '') 
   return candidates;
 }
 
+/**
+ * Pure LRU pruning selector for auto-cached streams & thumbnails.
+ * Protected entries (explicitOffline downloads & userSelected pinned tracks) are NEVER pruned.
+ * @param {Array<{name:string, fullPath?:string, size:number, mtimeMs:number, protected?:boolean}>} entries
+ * @param {number} maxBytes
+ * @returns {Array} subset of unprotected entries to remove (oldest mtimeMs first)
+ */
+function selectAutoCacheFilesToPrune(entries, maxBytes) {
+  const limit = Number(maxBytes);
+  if (!Array.isArray(entries) || !Number.isFinite(limit) || limit < 0) return [];
+  const candidates = entries
+    .filter((e) => e && !e.protected && Number.isFinite(Number(e.size)) && Number(e.size) > 0)
+    .sort((a, b) => {
+      const ta = Number(a.mtimeMs) || 0;
+      const tb = Number(b.mtimeMs) || 0;
+      if (ta !== tb) return ta - tb;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+  let totalBytes = 0;
+  for (const item of candidates) totalBytes += Number(item.size);
+  if (totalBytes <= limit) return [];
+
+  const toRemove = [];
+  for (const item of candidates) {
+    if (totalBytes <= limit) break;
+    toRemove.push(item);
+    totalBytes -= Number(item.size);
+  }
+  return toRemove;
+}
+
 module.exports = {
   isYoutubeBotBlockError,
   isYoutubeUrl,
   shouldSkipYoutubeYtDlp,
   shouldFallbackToYtDiskDownload,
-  buildSoundCloudFallbackQueries
+  buildSoundCloudFallbackQueries,
+  selectAutoCacheFilesToPrune
 };

@@ -38,7 +38,33 @@ window.scrubProgress = scrubProgress;
     return { smooth, sens };
   }
 
+  function isLegacyShellHiddenInBento() {
+    return Boolean(document.body && document.body.classList.contains('bento-mode') && !(state && state.isTvKaraokeOpen));
+  }
+
+  function releaseHiddenLegacyCanvases() {
+    const ids = [
+      'squiggly-canvas', 'visualizer-canvas', 'tvk-visualizer-canvas',
+      'bottom-visualizer', 'playbar-bg-visualizer', 'np-visualizer-canvas',
+      'tvk-squiggly-canvas', 'capcut-wave-canvas', 'm3c-canvas', 'particles-bg-canvas'
+    ];
+    for (const id of ids) {
+      const c = document.getElementById(id);
+      if (c && (c.width !== 0 || c.height !== 0)) {
+        c.width = 0;
+        c.height = 0;
+      }
+    }
+    cachedTvkWidth = 0;
+    cachedTvkHeight = 0;
+  }
+  window.releaseHiddenLegacyCanvases = releaseHiddenLegacyCanvases;
+
   function resizeCanvases() {
+    if (isLegacyShellHiddenInBento()) {
+      releaseHiddenLegacyCanvases();
+      return;
+    }
     const dpr = window.devicePixelRatio || 1;
     if (el.scrubberTrack) {
       let scrubberCanvas = el.scrubberCanvas || document.getElementById('squiggly-canvas');
@@ -262,6 +288,7 @@ window.scrubProgress = scrubProgress;
   }
 
   function isAnyVisualizerNeeded(overrideBarWave) {
+    if (isLegacyShellHiddenInBento()) return false;
     const barWave = typeof overrideBarWave === 'boolean' ? overrideBarWave : (localStorage.getItem('riff_bar_wave') === '1');
     const bassPulse = Boolean(state.vfx && state.vfx.bassPulse);
     const tvkVis = localStorage.getItem('riff_tvk_visualizer') === 'true' || localStorage.getItem('riff_tvk_visualizer_lyrics') === 'true';
@@ -459,6 +486,17 @@ window.scrubProgress = scrubProgress;
   var lastFrameTime = 0;
   function startVisualizers() {
     if (!state.isWindowVisible) return;
+    if (isLegacyShellHiddenInBento()) {
+      const activeTrim = (state.currentTrack && typeof getTrackTrim === 'function') ? getTrackTrim(state.currentTrack) : null;
+      const needsTrim = Boolean(activeTrim && Number.isFinite(activeTrim.end) && activeTrim.end > (activeTrim.start || 0) + 1.5);
+      if (!needsTrim) {
+        if (animationFrameId) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
+        return;
+      }
+    }
     if (animationFrameId) {
       cancelAnimationFrame(animationFrameId);
       animationFrameId = null;

@@ -1456,7 +1456,7 @@
   // ==========================================================================
   function mountBentoShell() {
     document.body.classList.add('bento-mode');
-    mountLiquidGlassFilters();
+    /* Skipped unused SVG displacement filter generation (zero CSS references) */
 
     const existingRoot = document.getElementById('bento-root');
     if (existingRoot) existingRoot.remove();
@@ -3540,6 +3540,8 @@
   function syncTrackVisuals(track, animateSwap = false) {
     if (!track) return;
     const art = getTrackArt(track);
+    const heroThumb = getTrackThumb(track, 360);
+    const smallThumb = getTrackThumb(track, 128);
     const title = track.title || 'Tanpa Judul';
     const artist = track.artist || 'Artis Tidak Diketahui';
     const dur = track.duration || 0;
@@ -3548,12 +3550,14 @@
       dom['hero-art'].classList.add('is-swapping');
       setTimeout(() => {
         if (dom['hero-art']) {
-          dom['hero-art'].src = art;
+          dom['hero-art'].dataset.origSrc = art;
+          dom['hero-art'].src = heroThumb;
           dom['hero-art'].classList.remove('is-swapping');
         }
       }, 140);
     } else if (dom['hero-art']) {
-      dom['hero-art'].src = art;
+      dom['hero-art'].dataset.origSrc = art;
+      dom['hero-art'].src = heroThumb;
     }
 
     if (dom['hero-title']) dom['hero-title'].textContent = title;
@@ -3566,7 +3570,7 @@
     if (dom['hero-time-dur'] && dur > 0) dom['hero-time-dur'].textContent = Logic.formatDuration(dur);
     if (dom['bottom-time-dur'] && dur > 0) dom['bottom-time-dur'].textContent = Logic.formatDuration(dur);
 
-    if (dom['bottom-thumb']) dom['bottom-thumb'].src = art;
+    if (dom['bottom-thumb']) { dom['bottom-thumb'].dataset.origSrc = art; dom['bottom-thumb'].src = smallThumb; }
     if (dom['bottom-title']) dom['bottom-title'].textContent = title;
     if (dom['bottom-artist']) dom['bottom-artist'].textContent = artist;
     if (dom['bottom-btn-download']) {
@@ -3575,9 +3579,9 @@
       dom['bottom-btn-download'].style.opacity = canDownload ? '' : '0.35';
     }
 
-    // Dynamic Island visuals
-    if (dom['di-compact-art']) dom['di-compact-art'].src = art;
-    if (dom['di-exp-art']) dom['di-exp-art'].src = art;
+    // Dynamic Island visuals (compact 128px thumb for 28px/46px icons)
+    if (dom['di-compact-art']) { dom['di-compact-art'].dataset.origSrc = art; dom['di-compact-art'].src = smallThumb; }
+    if (dom['di-exp-art']) { dom['di-exp-art'].dataset.origSrc = art; dom['di-exp-art'].src = smallThumb; }
     if (dom['di-exp-title']) dom['di-exp-title'].textContent = title;
     if (dom['di-exp-artist']) dom['di-exp-artist'].textContent = artist;
     if (dom['di-exp-sub']) {
@@ -4596,9 +4600,9 @@
         ? window.NessStats.buildCuratedMarqueeRows({
             strictRows: true,
             playlistLabel: playlistRowLabel,
-            maxPlaylistTracks: 20,
-            maxHistoryTracks: 16,
-            maxSuggestionTracks: 16,
+            maxPlaylistTracks: 14,
+            maxHistoryTracks: 12,
+            maxSuggestionTracks: 12,
             playlistTracks: playlistRowTracks,
             historyTracks: historyPool,
             suggestionTracks: rerankedSugg
@@ -4684,7 +4688,7 @@
         btn.title = `${rowPrefix}: ${track.title || ''} — ${track.artist || ''}`;
         btn.setAttribute('aria-label', `Putar ${track.title || 'lagu'} oleh ${track.artist || 'artis'}`);
         const fullArtUrl = getTrackArt(track);
-        const artUrl = getTrackThumb(track, 120);
+        const artUrl = getTrackThumb(track, 96);
         // Never use loading="lazy" inside overflow:hidden CSS translate3d strips (Chromium skips offscreen lazy decode).
         // Load first 24 unique covers immediately; hydrate remaining covers in staggered batches using compact Retina thumbs.
         const immediate = uniqueIdx < 24;
@@ -4834,9 +4838,11 @@
       card.type = 'button';
       card.className = 'bento-mix-card';
       card.setAttribute('aria-label', `Putar ${mix.title}: ${mix.subtitle}`);
+      const mixOrigCover = mix.cover || DEFAULT_ART;
+      const mixCompactCover = typeof window.nessCompactThumbUrl === 'function' ? window.nessCompactThumbUrl(mixOrigCover, 360) : mixOrigCover;
       card.innerHTML = `
         <div class="bento-mix-cover-wrap">
-          <img class="bento-mix-cover" src="${escapeHtml(mix.cover)}" alt="${escapeHtml(mix.title)}" loading="lazy" referrerpolicy="no-referrer" />
+          <img class="bento-mix-cover" src="${escapeHtml(mixCompactCover)}" data-orig-src="${escapeHtml(mixOrigCover)}" alt="${escapeHtml(mix.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
           <div class="bento-mix-scrim" aria-hidden="true"></div>
         </div>
         <div class="bento-mix-overlay">
@@ -4900,8 +4906,10 @@
       btn.type = 'button';
       btn.className = 'ness-quick-pick';
       btn.setAttribute('aria-label', `Putar ${pick.title}`);
+      const pickOrig = pick.cover || DEFAULT_ART;
+      const pickThumb = typeof window.nessCompactThumbUrl === 'function' ? window.nessCompactThumbUrl(pickOrig, 128) : pickOrig;
       btn.innerHTML = `
-        <img src="${escapeHtml(pick.cover)}" alt="${escapeHtml(pick.title)}" loading="lazy" referrerpolicy="no-referrer" />
+        <img src="${escapeHtml(pickThumb)}" data-orig-src="${escapeHtml(pickOrig)}" alt="${escapeHtml(pick.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
         <div class="ness-quick-pick-meta">
           <div class="ness-quick-pick-title">${escapeHtml(pick.title)}</div>
           <div class="ness-quick-pick-sub">${escapeHtml(pick.subtitle)}</div>
@@ -7957,8 +7965,8 @@
       audio.addEventListener('durationchange', reconcileStreamMetaAndLyricsDuration);
     }
 
-    // Poll global state.currentTrack rapidly in case native search/playlist triggers playTrack directly
-    setInterval(() => {
+    // Event-driven track state sync + low-frequency safety fallback (eliminates 6.7Hz idle CPU wakes)
+    const syncCurrentTrackFromState = () => {
       if (window.state && window.state.currentTrack) {
         if (trackKey(window.state.currentTrack) !== trackKey(bentoState.activeTrack)) {
           bentoState.sessionHasInteracted = true;
@@ -7977,7 +7985,12 @@
           updateHeroStreamSourceBadge(window.state.currentTrack);
         }
       }
-    }, 150);
+    };
+    window.addEventListener('ness-track-changed', syncCurrentTrackFromState);
+    setInterval(() => {
+      if (document.hidden) return;
+      syncCurrentTrackFromState();
+    }, 1200);
   }
 
   // ==========================================================================
@@ -8375,7 +8388,24 @@
       scheduleAdaptiveWallRefresh(true);
     }
     loadHomeFeed(false);
-    refreshDevicesPopoverList().catch(() => {});
+    // Keep VideoCaptureService unspawned at boot unless user has a custom output sink saved
+    try {
+      const savedSink = localStorage.getItem('riff_audio_output_device') || 'default';
+      if (savedSink && savedSink !== 'default') {
+        refreshDevicesPopoverList().catch(() => {});
+      }
+    } catch (_) {}
+    // Release hidden legacy Riff SVG/canvas GPU bitmaps (~4-10MB) while in Bento mode
+    try {
+      const hiddenHomeIcon = document.getElementById('nav-home-app-icon');
+      if (hiddenHomeIcon && hiddenHomeIcon.getAttribute('src')) {
+        hiddenHomeIcon.dataset.origSrc = hiddenHomeIcon.getAttribute('src');
+        hiddenHomeIcon.removeAttribute('src');
+      }
+      if (typeof window.releaseHiddenLegacyCanvases === 'function') {
+        window.releaseHiddenLegacyCanvases();
+      }
+    } catch (_) {}
     if (dom['bottom-volume-slider']) {
       const initVol = Number(dom['bottom-volume-slider'].value);
       dom['bottom-volume-slider'].style.setProperty('--vol-pct', `${Number.isFinite(initVol) ? Math.round(initVol * 100) : 100}%`);

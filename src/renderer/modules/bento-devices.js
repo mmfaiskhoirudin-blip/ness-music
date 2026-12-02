@@ -136,9 +136,23 @@
     await refreshLocalOutputs();
   }
 
+  let deviceChangeBound = false;
+  function ensureDeviceChangeListener() {
+    if (deviceChangeBound) return;
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      deviceChangeBound = true;
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        if (devState.open || (devState.activeOutputDeviceId && devState.activeOutputDeviceId !== 'default')) {
+          refreshLocalOutputs().catch(() => {});
+        }
+      });
+    }
+  }
+
   async function refreshLocalOutputs() {
     const listEl = document.getElementById('bento-devices-list');
     if (!listEl) return;
+    ensureDeviceChangeListener();
     const savedId = localStorage.getItem('riff_audio_output_device') || 'default';
     let osDefaultName = '';
     try {
@@ -600,10 +614,6 @@
       });
     }
 
-    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
-      navigator.mediaDevices.addEventListener('devicechange', () => refreshLocalOutputs().catch(() => {}));
-    }
-
     // Auto-sync track switches & play/pause to an active Smart TV Cast session
     const audioEl = deps.getAudioEl();
     if (audioEl) {
@@ -627,12 +637,15 @@
       });
     }
 
-    refreshLocalOutputs().catch(() => {});
-    setTimeout(() => {
-      if (!devState.btPaired.length && !devState.btBusy) {
-        refreshBluetoothPaired().catch(() => {});
-      }
-    }, 1800);
+    // Keep Chromium VideoCaptureService (~130MB) & Bluetooth PowerShell unspawned at boot
+    // unless the user explicitly saved a custom non-default output sink or opens Devices popover.
+    let savedBootSink = 'default';
+    try { savedBootSink = localStorage.getItem('riff_audio_output_device') || 'default'; } catch (_) {}
+    if (savedBootSink && savedBootSink !== 'default') {
+      refreshLocalOutputs().catch(() => {});
+    } else {
+      updateTriggerBadge();
+    }
   }
 
   window.NessDevices = {

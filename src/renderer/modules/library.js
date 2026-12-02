@@ -80,10 +80,29 @@ window.HomeCache = HomeCache;
   var cachedTrackIds = new Set();
   window.cachedTrackIds = cachedTrackIds;
 
+  let _resolvedRealServerPort = 0;
+  async function resolveActiveLocalPortAndHeaders() {
+    let port = _resolvedRealServerPort;
+    if (!port && window.electronAPI && typeof window.electronAPI.getServerPort === 'function') {
+      try {
+        const realPort = await window.electronAPI.getServerPort();
+        if (realPort) {
+          _resolvedRealServerPort = realPort;
+          port = realPort;
+          if (state) state.serverPort = realPort;
+        }
+      } catch (_) {}
+    }
+    if (!port) port = (state && state.serverPort) || 38472;
+    const tok = (window.electronAPI && window.electronAPI.serverToken) || (state && state.serverToken) || '';
+    const headers = tok ? { 'x-riff-token': tok } : {};
+    return { port, headers };
+  }
+
   async function refreshCachedTrackIds() {
     try {
-      const port = (state && state.serverPort) || 38472;
-      const res = await fetch(`http://127.0.0.1:${port}/api/offline-library`);
+      const { port, headers } = await resolveActiveLocalPortAndHeaders();
+      const res = await fetch(`http://127.0.0.1:${port}/api/offline-library`, { headers });
       const data = await res.json();
       if (data && data.success && Array.isArray(data.tracks)) {
         for (const t of data.tracks) {
@@ -3665,8 +3684,8 @@ window.HomeCache = HomeCache;
     if (!memeEl) return;
     if (devsizeMemes.length === 0) {
       try {
-        const port = state.serverPort || 38472;
-        const res = await fetch(`http://127.0.0.1:${port}/api/devsize-memes`);
+        const { port, headers } = await resolveActiveLocalPortAndHeaders();
+        const res = await fetch(`http://127.0.0.1:${port}/api/devsize-memes`, { headers });
         const data = await res.json();
         if (data && data.success && Array.isArray(data.files) && data.files.length > 0) {
           devsizeMemes = data.files;
@@ -6361,7 +6380,8 @@ window.HomeCache = HomeCache;
     const elSize = document.getElementById('offline-library-size');
     if (!elSize) return;
     try {
-      const res = await fetch(`http://127.0.0.1:${state.serverPort}/api/offline-library`);
+      const { port, headers } = await resolveActiveLocalPortAndHeaders();
+      const res = await fetch(`http://127.0.0.1:${port}/api/offline-library`, { headers });
       const data = await res.json();
       if (data && data.success) {
         elSize.textContent = `${data.count} track${data.count === 1 ? '' : 's'} (${formatBytes(data.totalBytes)})`;

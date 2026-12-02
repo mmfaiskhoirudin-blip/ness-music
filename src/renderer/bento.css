@@ -730,8 +730,8 @@ body.bento-logo-rainbow .bento-rail-logo {
     rgba(255, 255, 255, 0.08) 70%,
     rgba(255, 255, 255, 0.26) 100%
   );
-  backdrop-filter: blur(10px) saturate(230%) brightness(1.18);
-  -webkit-backdrop-filter: blur(10px) saturate(230%) brightness(1.18);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     inset 0 2px 4px rgba(255, 255, 255, 0.78),
     inset 2px 0 4px rgba(255, 255, 255, 0.34),
@@ -1051,10 +1051,10 @@ body.bento-mesh-paused .mesh-blob {
   padding: 8px 16px;
   border-radius: 999px;
   border: 1px solid var(--bento-glass-border);
-  background: var(--ness-glass-bg);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 20px rgba(0, 0, 0, 0.18);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(18, 16, 32, 0.62) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 20px rgba(0, 0, 0, 0.18);
   color: rgba(255, 255, 255, 0.94);
   font-family: var(--bento-font-body);
   font-size: 13px;
@@ -1952,13 +1952,17 @@ body.bento-mood-liquidgold .bento-lyrics-card.is-stats-mode .bento-stats-big {
   cursor: pointer;
   transform-origin: left center;
   transform: translate3d(0, 0, 0) scale(0.985);
-  will-change: transform, opacity;
   transition:
     transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
     color 320ms ease,
     filter 360ms ease,
     text-shadow 360ms ease;
+}
+
+.bento-lyric-line.is-active,
+.bento-lyric-line.is-near {
+  will-change: transform, opacity;
 }
 
 .bento-lyric-line.is-near {
@@ -2428,7 +2432,6 @@ body.bento-motion-paused .bento-marquee-track {
   opacity: 0;
   z-index: 2;
   transition: opacity 180ms ease;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
 }
 
 .bento-album-tile:hover {
@@ -2574,10 +2577,10 @@ body.ness-scrolling .bento-clock-digits {
   height: 58px;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--ness-glass-bg-deep);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(16, 14, 30, 0.56) 52%, rgba(10, 10, 22, 0.68) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.22);
   color: #ffffff;
   text-align: left;
@@ -4223,7 +4226,8 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   font-weight: 600;
   letter-spacing: 0.03em;
   color: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(18px);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(16, 14, 30, 0.64) 100%);
+  backdrop-filter: none;
 }
 
 .bento-live-dot {
@@ -4245,9 +4249,9 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   display: inline-flex;
   padding: 3px;
   border-radius: 999px;
-  background: var(--ness-glass-bg-deep);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(16, 14, 30, 0.64) 100%);
   border: 1px solid var(--bento-glass-border);
-  backdrop-filter: blur(18px);
+  backdrop-filter: none;
 }
 
 .bento-region-btn {
@@ -4279,8 +4283,8 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--bento-glass-border);
-  background: var(--ness-glass-bg-deep);
-  backdrop-filter: blur(18px);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(16, 14, 30, 0.64) 100%);
+  backdrop-filter: none;
   color: #ffffff;
   font-family: var(--bento-font-body);
   font-size: 12px;
@@ -4316,9 +4320,9 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   gap: 12px;
   padding: 10px 14px;
   border-radius: 16px;
-  background: var(--ness-glass-bg-deep);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(16, 14, 30, 0.56) 52%, rgba(10, 10, 22, 0.68) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--bento-glass-border);
   box-shadow: var(--bento-glass-shadow);
   color: #ffffff;
@@ -4392,9 +4396,9 @@ body.ness-scrolling #dynamic-island.is-playing .di-mini-eq i {
   flex-direction: column;
   padding: 12px;
   border-radius: 20px;
-  background: var(--ness-glass-bg-deep);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(16, 14, 30, 0.56) 50%, rgba(10, 10, 22, 0.68) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--bento-glass-border);
   box-shadow: var(--bento-glass-shadow);
   color: #ffffff;
@@ -4903,6 +4907,42 @@ body.bento-mood-liquidgold .ness-native-settings-host #view-settings .settings-n
 .ness-native-settings-host #view-settings .m3-group.ness-pruned-setting,
 .ness-native-settings-host #view-settings .settings-section-title.ness-pruned-setting {
   display: none !important;
+}
+
+/* ============================================================================
+   GPU RAM Diet Guards: Release compositor backdrop-filter layers on hidden/
+   inactive views & closed popovers + preserve crisp Light Mode frosted parity
+   ============================================================================ */
+.bento-view:not(.active),
+.bento-view:not(.active) *,
+#bento-devices-popover:not(.is-open),
+.ness-picker-backdrop:not(.is-open),
+#ness-sing-overlay:not(.is-open),
+#ness-sing-overlay:not(.is-open) *,
+.bento-settings-modal-backdrop:not(.is-open),
+.ness-offline-progress-pill:not(.is-visible),
+.ness-offline-net-banner:not(.is-visible),
+#ness-island-restore-chip:not(.is-visible) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.bento-mode.theme-light .bento-media-card,
+body.bento-mode.bento-light-mode .bento-media-card,
+body.bento-mode.theme-light .bento-release-item,
+body.bento-mode.bento-light-mode .bento-release-item,
+body.bento-mode.theme-light .ness-quick-pick,
+body.bento-mode.bento-light-mode .ness-quick-pick,
+body.bento-mode.theme-light .bento-queue-panel .bento-track-row,
+body.bento-mode.bento-light-mode .bento-queue-panel .bento-track-row,
+body.bento-mode.theme-light .playlist-content-section,
+body.bento-mode.bento-light-mode .playlist-content-section,
+body.bento-mode.theme-light #view-artist .artist-content,
+body.bento-mode.bento-light-mode #view-artist .artist-content,
+body.bento-mode.theme-light #view-album .album-tracks-container,
+body.bento-mode.bento-light-mode #view-album .album-tracks-container {
+  background: linear-gradient(154deg, rgba(255, 255, 255, 0.82) 0%, rgba(242, 246, 252, 0.88) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
 }
 
 .ness-native-settings-host #view-settings .setting-item {
@@ -5500,9 +5540,9 @@ body.ness-scrolling .ness-native-detail-view #view-album .hero-fx {
 #view-native-detail #view-album .album-tracks-container,
 .ness-native-detail-view #view-artist .artist-content,
 .ness-native-detail-view #view-album .album-tracks-container {
-  background: linear-gradient(154deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 14, 30, 0.34) 44%, rgba(10, 10, 24, 0.44) 100%) !important;
-  backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  background: linear-gradient(154deg, rgba(32, 26, 54, 0.52) 0%, rgba(16, 14, 30, 0.64) 46%, rgba(10, 10, 22, 0.74) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
   box-shadow:
     inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
@@ -5578,12 +5618,12 @@ body.ness-scrolling .ness-native-detail-view #view-album .hero-fx {
 .ness-native-detail-view .playlist-content-section {
   background: linear-gradient(
     154deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(16, 14, 30, 0.34) 44%,
-    rgba(10, 10, 24, 0.44) 100%
+    rgba(32, 26, 54, 0.52) 0%,
+    rgba(16, 14, 30, 0.64) 46%,
+    rgba(10, 10, 22, 0.74) 100%
   ) !important;
-  backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
   box-shadow:
     inset 0 1.5px 2px rgba(255, 255, 255, 0.62),
@@ -5800,11 +5840,11 @@ body.bento-mood-liquidgold .bento-play-btn:hover {
 }
 
 .bento-media-card {
-  background: var(--ness-glass-bg) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.30) !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(20, 16, 36, 0.54) 48%, rgba(10, 10, 22, 0.68) 100%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.26) !important;
   box-shadow: var(--bento-glass-shadow) !important;
-  backdrop-filter: blur(18px) saturate(200%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(200%) brightness(1.06) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .bento-media-card:hover {
@@ -7308,9 +7348,9 @@ body.bento-mode.bento-light-mode .bento-win-btn.is-close:hover {
 
 /* Thick Crystal Glass refinement for Queue rows & Playlist Detail header */
 .bento-queue-panel .bento-track-row {
-  background: linear-gradient(154deg, rgba(255, 255, 255, 0.13) 0%, rgba(14, 14, 28, 0.24) 68%, rgba(255, 255, 255, 0.08) 100%);
-  backdrop-filter: blur(14px) saturate(180%);
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  background: linear-gradient(154deg, rgba(255, 255, 255, 0.13) 0%, rgba(16, 14, 30, 0.54) 56%, rgba(10, 10, 22, 0.64) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: inset 0 1px 1.5px rgba(255, 255, 255, 0.45), 0 8px 20px rgba(0, 0, 0, 0.20);
 }

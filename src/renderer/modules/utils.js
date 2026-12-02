@@ -13,7 +13,7 @@ function nessCompactThumbUrl(url, sizePx = 160) {
   }
   const sz = Math.max(64, Math.min(360, Number(sizePx) || 160));
   if (/^https?:\/\/i\.scdn\.co\/image\/ab67616d0000b273/i.test(raw)) {
-    return raw.replace(/ab67616d0000b273/i, 'ab67616d00001e02');
+    return raw.replace(/ab67616d0000b273/i, sz <= 96 ? 'ab67616d00004851' : 'ab67616d00001e02');
   }
   if (/^https?:\/\/(?:lh\d+|yt\d+)\.googleusercontent\.com\//i.test(raw)) {
     if (/=w\d+-h\d+/i.test(raw)) {
@@ -31,7 +31,10 @@ function nessCompactThumbUrl(url, sizePx = 160) {
     return raw.replace(/\/(?:500x500|1000x1000|800x800)-/i, '/250x250-');
   }
   if (/^https?:\/\/is\d+-ssl\.mzstatic\.com\//i.test(raw)) {
-    return raw.replace(/\/\d+x\d+bb\./i, `/${sz}x${sz}bb.`);
+    return raw.replace(/\/\d+x\d+(?:bb|sr|cc)(?:-\d+)?\./i, `/${sz}x${sz}bb.`);
+  }
+  if (/^https?:\/\/i\d*\.sndcdn\.com\/artworks-/i.test(raw) && sz <= 240) {
+    return raw.replace(/-(?:t500x500|original|crop)\.(jpg|jpeg|png|webp)$/i, '-t200x200.$1');
   }
   return raw;
 }

@@ -1093,7 +1093,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   window.SF_FONT_STACK = SF_FONT_STACK;
 
   function ensureInterFontLoaded() {
-    if (!document.getElementById('riff-font-inter')) {
+    if (!document.getElementById('riff-font-inter') && !document.getElementById('font-inter') && !document.querySelector('link[href*="family=Inter"]')) {
       const link = document.createElement('link');
       link.id = 'riff-font-inter';
       link.rel = 'stylesheet';
@@ -1103,7 +1103,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   }
 
   function ensureSfFontLoaded() {
-    if (!document.getElementById('riff-font-sf-pro')) {
+    if (!document.getElementById('riff-font-sf-pro') && !document.getElementById('font-sf-pro') && !document.querySelector('link[href*="sf-pro-display"]')) {
       const link = document.createElement('link');
       link.id = 'riff-font-sf-pro';
       link.rel = 'stylesheet';

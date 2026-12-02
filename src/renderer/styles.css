@@ -1,5 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap');
-
+/* Google Sans already loaded cleanly via index.html */
 @font-face {
   font-family: "VAGRoundedLTCYR-Black";
   src: url("https://db.onlinewebfonts.com/t/d22ae5d7d54f77cea2dcd18ced5efd9a.woff2") format("woff2"),

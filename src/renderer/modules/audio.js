@@ -1067,6 +1067,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     state.currentTrack = track;
     saveLastPlaybackState();
     emitPluginEvent('trackchange', track);
+    try { window.dispatchEvent(new CustomEvent('ness-track-changed', { detail: { track } })); } catch (_) {}
     if (context !== null) state.currentTrackContext = context;
     if (context === 'playlist') {
       state.activePlaybackContext = { type: 'playlist', id: String(state.currentPlaylistId || ''), name: state.activePlaylistName || '' };

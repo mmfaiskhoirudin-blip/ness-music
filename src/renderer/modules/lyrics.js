@@ -3531,11 +3531,17 @@ window.updateLyricsBadge = updateLyricsBadge;
     tvkSeekSlider.addEventListener('change', stopTvkSeek);
   }
 
-  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
-    navigator.mediaDevices.addEventListener('devicechange', () => {
-      updateTvkOutput();
-    });
+  let _tvkDeviceChangeBound = false;
+  function ensureTvkDeviceChangeListener() {
+    if (_tvkDeviceChangeBound) return;
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      _tvkDeviceChangeBound = true;
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        if (state && state.isTvKaraokeOpen) updateTvkOutput();
+      });
+    }
   }
+  window.ensureTvkDeviceChangeListener = ensureTvkDeviceChangeListener;
 
   var TVK_DEFAULTS = {
     font: 'Google Sans',

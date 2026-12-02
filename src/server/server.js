@@ -25,7 +25,8 @@ const {
   isYoutubeUrl,
   shouldSkipYoutubeYtDlp,
   shouldFallbackToYtDiskDownload,
-  buildSoundCloudFallbackQueries
+  buildSoundCloudFallbackQueries,
+  selectAutoCacheFilesToPrune
 } = require('../shared/stream-guard');
 const streamMatcher = require('./stream-matcher');
 const lyricsAligner = require('./lyrics-aligner');
@@ -714,9 +715,137 @@ const downloadInFlight = new Map();
   };
 });
 
+const AUTO_TRACK_CACHE_MAX_BYTES = 250 * 1024 * 1024;
+const AUTO_THUMB_CACHE_MAX_BYTES = 35 * 1024 * 1024;
+let lastDiskPruneAt = 0;
+let diskPruneInFlight = false;
+
+function buildProtectedCacheIdSet() {
+  const protectedIds = new Set();
+  const addId = (raw) => {
+    const cid = cleanTrackId(raw || '');
+    if (cid) protectedIds.add(cid);
+  };
+  try {
+    for (const [key, entry] of Object.entries(trackMetadataIndex || {})) {
+      if (key === '__sources' || !entry || typeof entry !== 'object') continue;
+      const isProtected = Boolean(
+        entry.explicitOffline ||
+        entry.userSelected ||
+        (entry.sourceMeta && entry.sourceMeta.userSelected)
+      );
+      if (isProtected) {
+        addId(key);
+        addId(entry.id);
+        addId(entry.resolvedId);
+        if (entry.sourceMeta && entry.sourceMeta.id) addId(entry.sourceMeta.id);
+      }
+    }
+    const sources = trackMetadataIndex && trackMetadataIndex.__sources;
+    if (sources && typeof sources === 'object') {
+      for (const src of Object.values(sources)) {
+        if (!src || typeof src !== 'object') continue;
+        if (src.userSelected || (src.sourceMeta && src.sourceMeta.userSelected)) {
+          addId(src.resolvedId);
+          if (src.sourceMeta && src.sourceMeta.id) addId(src.sourceMeta.id);
+        }
+      }
+    }
+  } catch (_) {}
+  return protectedIds;
+}
+
+async function pruneAutoDiskCache({
+  maxAutoTracksBytes = AUTO_TRACK_CACHE_MAX_BYTES,
+  maxThumbBytes = AUTO_THUMB_CACHE_MAX_BYTES
+} = {}) {
+  if (diskPruneInFlight) return { removedTracks: 0, removedThumbs: 0, freedBytes: 0 };
+  diskPruneInFlight = true;
+  let removedTracks = 0;
+  let removedThumbs = 0;
+  let freedBytes = 0;
+  try {
+    const protectedIds = buildProtectedCacheIdSet();
+
+    // 1. Prune oldest unprotected auto-cached track files in CACHE_DIR
+    if (fs.existsSync(CACHE_DIR)) {
+      const names = await fs.promises.readdir(CACHE_DIR);
+      const trackEntries = [];
+      for (const name of names) {
+        if (!/.(webm|m4a|mp3|ogg|opus|flac|wav)$/i.test(name) || name.includes('.temp')) continue;
+        const fullPath = path.join(CACHE_DIR, name);
+        const baseId = cleanTrackId(path.basename(name, path.extname(name)));
+        if (!baseId) continue;
+        try {
+          const st = await fs.promises.stat(fullPath);
+          if (!st.isFile()) continue;
+          const isProt = protectedIds.has(baseId) || downloadingSet.has(baseId);
+          trackEntries.push({ name, baseId, fullPath, size: st.size, mtimeMs: st.mtimeMs, protected: isProt });
+        } catch (_) {}
+      }
+      const pruneTracks = selectAutoCacheFilesToPrune(trackEntries, maxAutoTracksBytes);
+      let metaDirty = false;
+      for (const item of pruneTracks) {
+        try {
+          await fs.promises.unlink(item.fullPath);
+          removedTracks++;
+          freedBytes += item.size;
+          const existingMeta = trackMetadataIndex[item.baseId];
+          if (existingMeta && !existingMeta.explicitOffline && !existingMeta.userSelected && !(existingMeta.sourceMeta && existingMeta.sourceMeta.userSelected)) {
+            delete trackMetadataIndex[item.baseId];
+            metaDirty = true;
+          }
+        } catch (_) {}
+      }
+      if (metaDirty) {
+        try { fs.writeFileSync(METADATA_PATH, JSON.stringify(trackMetadataIndex, null, 2), 'utf-8'); } catch (_) {}
+      }
+    }
+
+    // 2. Prune oldest thumbnails in THUMBNAILS_DIR above cap
+    if (fs.existsSync(THUMBNAILS_DIR)) {
+      const names = await fs.promises.readdir(THUMBNAILS_DIR);
+      const thumbEntries = [];
+      for (const name of names) {
+        if (name.includes('.temp')) continue;
+        const fullPath = path.join(THUMBNAILS_DIR, name);
+        try {
+          const st = await fs.promises.stat(fullPath);
+          if (!st.isFile()) continue;
+          thumbEntries.push({ name, fullPath, size: st.size, mtimeMs: st.mtimeMs, protected: false });
+        } catch (_) {}
+      }
+      const pruneThumbs = selectAutoCacheFilesToPrune(thumbEntries, maxThumbBytes);
+      for (const item of pruneThumbs) {
+        try {
+          await fs.promises.unlink(item.fullPath);
+          removedThumbs++;
+          freedBytes += item.size;
+        } catch (_) {}
+      }
+    }
+
+    lastDiskPruneAt = Date.now();
+    if (removedTracks > 0 || removedThumbs > 0) {
+      logger.log('INFO', `[CachePrune] Evicted ${removedTracks} auto-cached tracks and ${removedThumbs} thumbnails (${(freedBytes / 1048576).toFixed(1)} MB freed; offline & pinned tracks preserved)`);
+    }
+  } catch (_) {} finally {
+    diskPruneInFlight = false;
+  }
+  return { removedTracks, removedThumbs, freedBytes };
+}
+
+const initialDiskPruneTimer = setTimeout(() => {
+  pruneAutoDiskCache().catch(() => {});
+}, 15000);
+initialDiskPruneTimer.unref();
+
 const cacheMaintenanceTimer = setInterval(() => {
   boundMap(searchCache, 20);
   boundMap(lyricsCache, 30);
+  if (Date.now() - lastDiskPruneAt >= 10 * 60 * 1000) {
+    pruneAutoDiskCache().catch(() => {});
+  }
   if (global.gc) { try { global.gc(); } catch (_) {} }
 }, 300000);
 cacheMaintenanceTimer.unref();
@@ -3505,6 +3634,7 @@ async function cacheResolvedStreamToDisk(rawStreamUrl, primaryCleanId, secondary
             platform: platform || 'soundcloud',
             resolvedId: (meta.sourceMeta && meta.sourceMeta.id) || '',
             userSelected: Boolean(meta.userSelected || (meta.sourceMeta && meta.sourceMeta.userSelected)),
+            explicitOffline: Boolean(meta.explicitOffline || (trackMetadataIndex[id] && trackMetadataIndex[id].explicitOffline)),
             sourceMeta: meta.sourceMeta || null,
             cachedQuality: meta.quality || 'high',
             fileSize: stat.size
@@ -3546,6 +3676,7 @@ async function cacheResolvedStreamToDisk(rawStreamUrl, primaryCleanId, secondary
           platform: platform || 'ytmusic',
           resolvedId: (meta.sourceMeta && meta.sourceMeta.id) || '',
           userSelected: Boolean(meta.userSelected || (meta.sourceMeta && meta.sourceMeta.userSelected)),
+          explicitOffline: Boolean(meta.explicitOffline || (trackMetadataIndex[id] && trackMetadataIndex[id].explicitOffline)),
           sourceMeta: meta.sourceMeta || null,
           cachedQuality: meta.quality || 'high',
           fileSize: buf.length
@@ -15074,6 +15205,7 @@ async function requestHandler(req, res) {
         const cleanId = cleanTrackId(tr.id || '');
         const existingFp = cleanId ? await findCachedFile(cleanId) : null;
         if (existingFp) {
+          saveTrackMetadata(cleanId, { explicitOffline: true });
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ success: true, alreadyOffline: true, cachedId: cleanId }));
         }
@@ -15135,6 +15267,7 @@ async function requestHandler(req, res) {
               duration: Number(tr.duration) || 0,
               thumbnail: tr.thumbnail || tr.cover || '',
               quality: 'high',
+              explicitOffline: true,
               sourceMeta: info.sourceMeta || null
             }
           );
@@ -15147,6 +15280,10 @@ async function requestHandler(req, res) {
 
         const finalFp = (cleanId && await findCachedFile(cleanId)) || (resolvedId && await findCachedFile(resolvedId));
         const finalCachedId = finalFp ? path.basename(finalFp, path.extname(finalFp)) : (resolvedId || cleanId);
+        if (finalFp) {
+          if (finalCachedId) saveTrackMetadata(finalCachedId, { explicitOffline: true });
+          if (cleanId && cleanId !== finalCachedId) saveTrackMetadata(cleanId, { explicitOffline: true });
+        }
         res.writeHead(finalFp ? 200 : 500, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({
           success: Boolean(finalFp),

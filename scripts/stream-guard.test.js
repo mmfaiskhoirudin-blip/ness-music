@@ -7,7 +7,8 @@ const {
   isYoutubeUrl,
   shouldSkipYoutubeYtDlp,
   shouldFallbackToYtDiskDownload,
-  buildSoundCloudFallbackQueries
+  buildSoundCloudFallbackQueries,
+  selectAutoCacheFilesToPrune
 } = require('../src/shared/stream-guard');
 const {
   verifyCandidateMatchesTarget,
@@ -183,4 +184,22 @@ test('purgeMismatchedMetadataEntries preserves userSelected manual overrides whi
   assert.equal(index.__sources['id::sp_26vjtQbQHqyN4c7tniGsUN'], undefined);
   assert.equal(out.removed, 1);
   assert.equal(out.dirty, true);
+});
+
+test('selectAutoCacheFilesToPrune evicts oldest unprotected files while NEVER pruning protected offline/pinned tracks', () => {
+  const entries = [
+    { name: 'pinned-vacation.webm', size: 120, mtimeMs: 100, protected: true },
+    { name: 'offline-song.m4a', size: 150, mtimeMs: 150, protected: true },
+    { name: 'auto-oldest.webm', size: 80, mtimeMs: 200, protected: false },
+    { name: 'auto-mid.webm', size: 90, mtimeMs: 300, protected: false },
+    { name: 'auto-newest.webm', size: 70, mtimeMs: 400, protected: false }
+  ];
+  // Unprotected total = 240; cap = 150 -> must remove auto-oldest (80) and auto-mid (90) to leave 70 <= 150
+  const pruned = selectAutoCacheFilesToPrune(entries, 150);
+  assert.deepEqual(pruned.map((e) => e.name), ['auto-oldest.webm', 'auto-mid.webm']);
+  assert.equal(pruned.some((e) => e.protected), false);
+
+  // When unprotected total <= cap, returns empty even if protected entries exceed cap
+  const underBudget = selectAutoCacheFilesToPrune(entries, 250);
+  assert.deepEqual(underBudget, []);
 });
