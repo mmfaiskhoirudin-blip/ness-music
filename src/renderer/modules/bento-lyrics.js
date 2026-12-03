@@ -392,7 +392,11 @@
       bentoState.lyricsHasWordSync = false;
       bentoState.lyricsTimeScale = 1;
       bentoState.lyricsTargetScrollTop = null;
+      bentoState.lyricsUserScrollUntil = 0;
       bentoState.activeLyricIdx = -1;
+      if (dom['bento-lyrics-scroll']) {
+        setReturnToLiveVisible(dom['bento-lyrics-scroll'], false);
+      }
 
       if (dom['bento-lyrics-status']) dom['bento-lyrics-status'].textContent = 'Memuat...';
       if (dom['bento-lyrics-scroll']) {
@@ -518,20 +522,71 @@
       return 'Instrumental';
     }
 
+    function ensureReturnToLiveBtn(container) {
+      const pane = container && container.parentElement;
+      if (!pane) return null;
+      let btn = pane.querySelector('#bento-lyrics-return-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'bento-lyrics-return-btn';
+        btn.className = 'bento-lyrics-return-btn';
+        btn.setAttribute('aria-label', 'Kembali ke baris lirik aktif');
+        btn.textContent = 'Kembali ke Live';
+        btn.addEventListener('click', () => {
+          bentoState.lyricsUserScrollUntil = 0;
+          btn.classList.remove('is-visible');
+          const audio = getAudioEl();
+          syncActiveLyricLine(audio ? audio.currentTime : 0, true);
+        });
+        pane.appendChild(btn);
+      }
+      return btn;
+    }
+
+    let returnBtnHideTimer = 0;
+
+    function setReturnToLiveVisible(container, visible) {
+      const btn = ensureReturnToLiveBtn(container);
+      if (!btn) return;
+      if (!visible && returnBtnHideTimer) {
+        clearTimeout(returnBtnHideTimer);
+        returnBtnHideTimer = 0;
+      }
+      const shouldShow = Boolean(visible && bentoState.lyricsHasSync && bentoState.lyricsLines && bentoState.lyricsLines.length > 0);
+      btn.classList.toggle('is-visible', shouldShow);
+    }
+
     function renderLyricsPanel(lines) {
       const container = dom['bento-lyrics-scroll'];
       if (!container) return;
+      ensureReturnToLiveBtn(container);
+      bentoState.lyricsUserScrollUntil = 0;
+      setReturnToLiveVisible(container, false);
       if (!container.__nessScrollBound) {
         container.__nessScrollBound = true;
-        const pauseAutoScroll = () => {
-          bentoState.lyricsUserScrollUntil = performance.now() + 2800;
+        const pauseAutoScroll = (ev) => {
+          if (ev && ev.type === 'pointerdown' && ev.button !== 0) return;
+          if (!bentoState.lyricsHasSync || !bentoState.lyricsLines || bentoState.lyricsLines.length === 0) return;
+          bentoState.lyricsUserScrollUntil = performance.now() + 4500;
           bentoState.lyricsTargetScrollTop = null;
+          setReturnToLiveVisible(container, true);
+          if (returnBtnHideTimer) clearTimeout(returnBtnHideTimer);
+          returnBtnHideTimer = setTimeout(() => {
+            returnBtnHideTimer = 0;
+            if (performance.now() >= bentoState.lyricsUserScrollUntil - 50) {
+              setReturnToLiveVisible(container, false);
+              const audio = getAudioEl();
+              if (audio && !audio.paused) syncActiveLyricLine(audio.currentTime || 0, true);
+            }
+          }, 4600);
         };
         container.addEventListener('wheel', pauseAutoScroll, { passive: true });
         container.addEventListener('pointerdown', pauseAutoScroll, { passive: true });
         container.addEventListener('touchstart', pauseAutoScroll, { passive: true });
       }
       if (!lines || lines.length === 0) {
+        setReturnToLiveVisible(container, false);
         container.innerHTML = '<div class="bento-lyrics-empty">Lirik belum tersedia untuk lagu ini.</div>';
         return;
       }
@@ -564,6 +619,7 @@
               if (lines[j] && !lines[j].isInstrumental) { targetLine = lines[j]; break; }
             }
             bentoState.lyricsUserScrollUntil = 0;
+            setReturnToLiveVisible(container, false);
             const scale = getEffectiveLyricsTimeScale();
             const offset = getEffectiveLyricsOffsetSec();
             const seekTarget = Math.max(0, (targetLine.time - offset) / scale);
@@ -578,6 +634,7 @@
             const audio = getAudioEl();
             if (audio) {
               bentoState.lyricsUserScrollUntil = 0;
+              setReturnToLiveVisible(container, false);
               const scale = getEffectiveLyricsTimeScale();
               const offset = getEffectiveLyricsOffsetSec();
               const seekTarget = Math.max(0, (line.time - offset) / scale);
@@ -596,6 +653,9 @@
       bentoState.lyricsTargetScrollTop = null;
       if (window.NessSingMode && typeof window.NessSingMode.syncLyrics === 'function') {
         window.NessSingMode.syncLyrics(lines, bentoState.lyricsHasSync !== false);
+      }
+      if (window.NessConnect && typeof window.NessConnect.scheduleStatePush === 'function') {
+        window.NessConnect.scheduleStatePush(120);
       }
     }
 

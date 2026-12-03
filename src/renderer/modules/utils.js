@@ -1799,7 +1799,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
     const originalBtnHtml = btn ? btn.innerHTML : 'Check for updates';
     let manualUpdateCheck = false;
     let checkTimeoutId = null;
-    let fallbackReleaseUrl = 'https://github.com/rootscripts/riff/releases/latest';
+    let fallbackReleaseUrl = 'https://github.com/mmfaiskhoirudin-blip/ness-music/releases/latest';
     let canNativeInstall = false;
 
     let latestUpdateInfo = null;

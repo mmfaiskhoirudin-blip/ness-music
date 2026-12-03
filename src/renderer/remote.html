@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NESS Remote" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>NESS Remote</title>
+  <style>
+    :root {
+      --bg: #0B0B0F;
+      --surface: rgba(24, 24, 31, 0.82);
+      --surface-solid: #16161D;
+      --surface-hover: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #F5F5F7;
+      --muted: #A1A1A6;
+      --accent: #FFFFFF;
+      --accent-ink: #0B0B0F;
+      --green: #34D399;
+      --danger: #F87171;
+      --radius-card: 18px;
+      --radius-row: 12px;
+      --radius-pill: 999px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --tab-h: 64px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* Subtle atmospheric artwork backdrop */
+    .ambient-bg {
+      position: fixed;
+      inset: -40px;
+      z-index: 0;
+      background-size: cover;
+      background-position: center;
+      filter: blur(52px) saturate(145%) brightness(0.42);
+      opacity: 0;
+      transition: opacity 420ms ease;
+      pointer-events: none;
+      transform: scale(1.1);
+    }
+    .ambient-bg.has-art { opacity: 1; }
+    .ambient-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: linear-gradient(180deg, rgba(11, 11, 15, 0.55) 0%, rgba(11, 11, 15, 0.88) 65%, rgba(11, 11, 15, 0.97) 100%);
+      pointer-events: none;
+    }
+
+    /* App Shell */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: calc(12px + var(--safe-top)) 16px 10px;
+      flex-shrink: 0;
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .conn-dot.live { background: var(--green); }
+    .conn-dot.err { background: var(--danger); }
+
+    .device-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      max-width: 65%;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background-color 140ms ease, transform 120ms ease;
+    }
+    .device-pill:active { transform: scale(0.97); }
+    .device-pill.is-cast {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #D1FAE5;
+    }
+    .device-pill span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main Content Area */
+    .views-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .view-pane {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 8px 20px 16px;
+    }
+    .view-pane.active { display: flex; }
+
+    /* NOW PLAYING VIEW */
+    #pane-player {
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+    }
+    .art-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      min-height: 170px;
+      max-height: 330px;
+      padding: 4px 0;
+    }
+    .art-frame {
+      width: min(74vw, 296px);
+      height: min(74vw, 296px);
+      max-height: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 20px;
+      overflow: hidden;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+      transform: scale(0.96);
+      transition: transform 280ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .art-frame.is-playing { transform: scale(1); }
+    .art-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .art-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+    }
+
+    .track-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .track-meta-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .track-title {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-artist {
+      margin: 2px 0 0;
+      font-size: 15px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .icon-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, transform 120ms ease, color 140ms ease;
+    }
+    .icon-btn:active { transform: scale(0.92); background: var(--surface-hover); }
+    .icon-btn.muted { color: var(--muted); }
+    .icon-btn.is-active { color: var(--green); }
+    .icon-btn.is-liked { color: #FB7185; }
+
+    /* Scrubber */
+    .scrubber-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .scrubber-hit {
+      position: relative;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .scrubber-rail {
+      position: relative;
+      width: 100%;
+      height: 5px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    .scrubber-fill {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      background: var(--text);
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+    }
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Transport */
+    .transport-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .play-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 120ms ease;
+    }
+    .play-btn:active { transform: scale(0.94); }
+
+    /* Volume Row */
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .volume-slider {
+      flex: 1;
+      height: 36px;
+      accent-color: var(--text);
+      cursor: pointer;
+    }
+
+    /* LYRICS VIEW */
+    #pane-lyrics {
+      position: relative;
+      padding: 8px 20px 24px;
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+    .pane-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .pane-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .lyrics-scroll {
+      position: relative;
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px 0 96px;
+    }
+    .lyric-line {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      padding: 6px 4px;
+      border-radius: 10px;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.32;
+      letter-spacing: -0.015em;
+      color: rgba(245, 245, 247, 0.34);
+      cursor: pointer;
+      transition: color 200ms ease, transform 220ms cubic-bezier(0.2, 0, 0, 1);
+      transform-origin: left center;
+    }
+    .lyric-line.is-active {
+      color: #FFFFFF;
+      transform: scale(1.03);
+    }
+    .lyric-line.is-near { color: rgba(245, 245, 247, 0.56); }
+    .lyric-line.is-interlude {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .return-live-btn {
+      position: absolute;
+      right: 20px;
+      bottom: 16px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: rgba(22, 22, 29, 0.92);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .return-live-btn.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    /* QUEUE & SEARCH LISTS */
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 16px;
+    }
+    .track-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 60px;
+      padding: 8px 10px;
+      border-radius: var(--radius-row);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      width: 100%;
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+    .track-item:active { background: var(--surface-hover); }
+    .track-item.is-current {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--border);
+    }
+    .track-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--surface-solid);
+      flex-shrink: 0;
+    }
+    .track-item-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .track-item-title {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-item.is-current .track-item-title { color: var(--green); }
+    .track-item-artist {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row-add-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .row-add-btn:active { background: var(--surface-hover); }
+
+    /* SEARCH BAR */
+    .search-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+    .search-input {
+      flex: 1;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 16px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--text); }
+    .search-submit {
+      height: 46px;
+      padding: 0 16px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .provider-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+    .chip {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .empty-state {
+      margin: auto 0;
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* BOTTOM TAB BAR */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      height: calc(var(--tab-h) + var(--safe-bottom));
+      padding-bottom: var(--safe-bottom);
+      border-top: 1px solid var(--border);
+      background: rgba(11, 11, 15, 0.88);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: var(--text); }
+
+    /* PAIRING OVERLAY */
+    .pair-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+    .pair-screen.hidden { display: none; }
+    .pair-title {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .pair-desc {
+      margin: 0 0 24px;
+      font-size: 15px;
+      color: var(--muted);
+    }
+    .pin-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .pin-input {
+      width: 100%;
+      height: 56px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-solid);
+      color: var(--text);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.3em;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .pin-input:focus { border-color: var(--text); }
+    .primary-full-btn {
+      width: 100%;
+      height: 52px;
+      border-radius: 14px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary-full-btn:disabled { opacity: 0.5; }
+    .pair-error {
+      min-height: 20px;
+      margin: 10px 0 0;
+      font-size: 13px;
+      color: var(--danger);
+    }
+
+    /* DEVICE BOTTOM SHEET */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.58);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-card {
+      width: 100%;
+      max-width: 520px;
+      max-height: 75dvh;
+      overflow-y: auto;
+      background: var(--surface-solid);
+      border-top: 1px solid var(--border-strong);
+      border-radius: 20px 20px 0 0;
+      padding: 16px 20px calc(20px + var(--safe-bottom));
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sheet-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .sheet-action {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .device-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 56px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+      width: 100%;
+      color: var(--text);
+      text-align: left;
+    }
+    .device-row.active {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(52, 211, 153, 0.10);
+    }
+    .device-row-name { font-size: 15px; font-weight: 600; }
+    .device-row-sub { font-size: 12px; color: var(--muted); }
+    .sheet-footer {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      top: calc(56px + var(--safe-top));
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 40;
+      max-width: calc(100vw - 32px);
+      padding: 10px 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(24, 24, 32, 0.94);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" id="ambient-bg" aria-hidden="true"></div>
+  <div class="ambient-scrim" aria-hidden="true"></div>
+
+  <!-- Pairing Screen -->
+  <section class="pair-screen hidden" id="pair-screen" aria-label="Hubungkan ke NESS Desktop">
+    <h1 class="pair-title">NESS Connect</h1>
+    <p class="pair-desc">Masukkan PIN 6 digit yang tampil di NESS Desktop (menu Perangkat → Remote HP), atau scan QR Code.</p>
+    <form id="pair-form">
+      <label class="pin-label" for="pin-input">PIN 6 Digit</label>
+      <input class="pin-input" id="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" required />
+      <button class="primary-full-btn" id="pair-submit" type="submit">Hubungkan Perangkat</button>
+      <p class="pair-error" id="pair-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Main Remote Shell -->
+  <div class="app-shell" id="app-shell">
+    <header class="top-bar">
+      <div class="brand-mark">
+        <span class="conn-dot" id="conn-dot" aria-hidden="true"></span>
+        <span>NESS</span>
+      </div>
+      <button type="button" class="device-pill" id="btn-open-devices" aria-label="Pilih perangkat pemutar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span id="active-device-label">Menghubungkan...</span>
+      </button>
+    </header>
+
+    <main class="views-wrap">
+      <!-- TAB 1: NOW PLAYING -->
+      <section class="view-pane active" id="pane-player" aria-label="Pemutar">
+        <div class="art-stage">
+          <div class="art-frame" id="art-frame">
+            <img id="cover-img" alt="Sampul album" style="display:none;" />
+            <div class="art-placeholder" id="cover-placeholder">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="track-meta-row">
+            <div class="track-meta-text">
+              <h1 class="track-title" id="track-title">Belum Ada Lagu</h1>
+              <p class="track-artist" id="track-artist">Putar lagu dari NESS Desktop atau tab Cari</p>
+            </div>
+            <button type="button" class="icon-btn muted" id="btn-like" aria-label="Sukai lagu">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.57 12 20l-7.5-7.43A5 5 0 0 1 12 5.65a5 5 0 0 1 7.5 6.92Z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="scrubber-wrap">
+          <div class="scrubber-hit" id="scrubber-hit" role="slider" aria-label="Posisi lagu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div class="scrubber-rail"><div class="scrubber-fill" id="scrubber-fill"></div></div>
+          </div>
+          <div class="time-row">
+            <span id="time-curr">0:00</span>
+            <span id="time-dur">0:00</span>
+          </div>
+        </div>
+
+        <div class="transport-row">
+          <button type="button" class="icon-btn muted" id="btn-shuffle" aria-label="Acak">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-prev" aria-label="Sebelumnya">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="4.5" y="5" width="2.6" height="14" rx="1"/><path d="M18.6 5.9v12.2a1 1 0 0 1-1.54.84l-9.2-6.1a1 1 0 0 1 0-1.68l9.2-6.1a1 1 0 0 1 1.54.84Z"/></svg>
+          </button>
+          <button type="button" class="play-btn" id="btn-play" aria-label="Putar atau jeda">
+            <svg id="play-icon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 5.2v13.6a1 1 0 0 0 1.5.85l11-6.8a1 1 0 0 0 0-1.7L9 4.35a1 1 0 0 0-1.5.85Z"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-next" aria-label="Berikutnya">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="16.9" y="5" width="2.6" height="14" rx="1"/><path d="M5.4 5.9v12.2a1 1 0 0 0 1.54.84l9.2-6.1a1 1 0 0 0 0-1.68l-9.2-6.1a1 1 0 0 0-1.54.84Z"/></svg>
+          </button>
+          <button type="button" class="icon-btn muted" id="btn-repeat" aria-label="Ulangi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+
+        <div class="volume-row">
+          <button type="button" class="icon-btn muted" id="btn-mute" aria-label="Bisukan volume">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="85" aria-label="Volume" />
+        </div>
+      </section>
+
+      <!-- TAB 2: SYNCED LYRICS -->
+      <section class="view-pane" id="pane-lyrics" aria-label="Lirik Sinkron">
+        <div class="pane-head">
+          <h2 class="pane-title">Lirik</h2>
+          <span class="pane-sub" id="lyrics-provider-label">Ketuk baris untuk loncat</span>
+        </div>
+        <div class="lyrics-scroll" id="lyrics-scroll">
+          <div class="empty-state">Lirik sinkron akan tampil otomatis saat lagu diputar.</div>
+        </div>
+        <button type="button" class="return-live-btn" id="remote-return-live">Kembali ke Live</button>
+      </section>
+
+      <!-- TAB 3: QUEUE -->
+      <section class="view-pane" id="pane-queue" aria-label="Antrean">
+        <div class="pane-head">
+          <h2 class="pane-title">Antrean</h2>
+          <span class="pane-sub" id="queue-count-label">0 lagu</span>
+        </div>
+        <div class="track-list" id="queue-list">
+          <div class="empty-state">Antrean masih kosong.</div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SEARCH -->
+      <section class="view-pane" id="pane-search" aria-label="Cari Lagu">
+        <div class="pane-head">
+          <h2 class="pane-title">Cari &amp; Putar</h2>
+          <span class="pane-sub">Langsung putar di PC / TV</span>
+        </div>
+        <form class="search-form" id="search-form">
+          <input type="search" class="search-input" id="search-input" placeholder="Judul lagu atau artis..." autocomplete="off" />
+          <button type="submit" class="search-submit">Cari</button>
+        </form>
+        <div class="provider-chips" role="tablist" aria-label="Penyedia pencarian">
+          <button type="button" class="chip active" data-plat="ytmusic">YT Music</button>
+          <button type="button" class="chip" data-plat="spotify">Spotify</button>
+          <button type="button" class="chip" data-plat="soundcloud">SoundCloud</button>
+        </div>
+        <div class="track-list" id="search-results">
+          <div class="empty-state">Cari lagu untuk memutar atau menambahkan ke antrean perangkat aktif.</div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tab-bar" aria-label="Navigasi utama">
+      <button type="button" class="tab-btn active" data-tab="player" aria-label="Pemutar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+        <span>Pemutar</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="lyrics" aria-label="Lirik">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>
+        <span>Lirik</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="queue" aria-label="Antrean">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>Antrean</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="search" aria-label="Cari">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <span>Cari</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Device Switcher Bottom Sheet -->
+  <div class="sheet-backdrop" id="device-sheet" role="dialog" aria-modal="true" aria-label="Pilih Perangkat Output">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h3 class="sheet-title">Perangkat Pemutar</h3>
+        <button type="button" class="sheet-action" id="btn-scan-tv">Pindai TV</button>
+      </div>
+      <div id="device-sheet-list"></div>
+      <div class="sheet-footer">
+        <button type="button" class="sheet-action" id="btn-unpair">Putuskan Sesi</button>
+        <button type="button" class="sheet-action" id="btn-close-sheet">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function initNessRemote() {
+      'use strict';
+      const TOKEN_KEY = 'ness_connect_session_token';
+      const PLAY_SVG = '<path d="M7.5 5.2v13.6a1 1 0 0 0 1.5.85l11-6.8a1 1 0 0 0 0-1.7L9 4.35a1 1 0 0 0-1.5.85Z"/>';
+      const PAUSE_SVG = '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/>';
+
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        token: localStorage.getItem(TOKEN_KEY) || '',
+        ws: null,
+        connected: false,
+        reconnectMs: 1000,
+        activeTab: 'player',
+        searchPlat: 'ytmusic',
+        snap: null,
+        syncedAtLocalMs: Date.now(),
+        draggingScrub: false,
+        dragRatio: 0,
+        lastArtUrl: '',
+        lastLyricsKey: '',
+        lastQueueSig: '',
+        activeLyricIdx: -1,
+        userScrollUntil: 0,
+        discoveredTvs: []
+      };
+
+      let toastTimer = 0;
+      let lyrHideTimer = 0;
+      let reconnectTimer = 0;
+      function showToast(msg) {
+        const el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${m}:${String(rem).padStart(2, '0')}`;
+      }
+
+      function artProxyUrl(raw) {
+        const s = String(raw || '').trim();
+        if (!s || !state.token) return '';
+        if (!/^https?:\/\/[^\s"'<>]+$/i.test(s)) return '';
+        return `/connect/art?token=${encodeURIComponent(state.token)}&url=${encodeURIComponent(s)}`;
+      }
+
+      function isSafeArtProxyPath(p) {
+        return typeof p === 'string' && /^\/connect\/art\?[A-Za-z0-9%=&._~+-]+$/.test(p);
+      }
+
+      $('cover-img').addEventListener('error', () => {
+        $('cover-img').style.display = 'none';
+        $('cover-placeholder').style.display = 'flex';
+        const amb = $('ambient-bg');
+        amb.classList.remove('has-art');
+        amb.style.backgroundImage = '';
+      });
+
+      function setConnDot(status) {
+        const dot = $('conn-dot');
+        if (!dot) return;
+        dot.classList.remove('live', 'err');
+        if (status === 'live') dot.classList.add('live');
+        else if (status === 'err') dot.classList.add('err');
+      }
+
+      function getLivePositionMs() {
+        const s = state.snap;
+        if (!s) return 0;
+        const base = Number(s.positionMs) || 0;
+        const dur = Number(s.durationMs) || 0;
+        if (!s.isPlaying) return base;
+        const elapsed = Math.max(0, Date.now() - state.syncedAtLocalMs) * (Number(s.playbackRate) || 1);
+        const cur = base + elapsed;
+        return dur > 0 ? Math.min(dur, cur) : cur;
+      }
+
+      async function sendCommand(action, extra = {}) {
+        const payload = Object.assign({ action }, extra);
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ type: 'CMD', reqId: String(Date.now()), payload }));
+          return { ok: true };
+        }
+        if (!state.token) return { ok: false };
+        try {
+          const r = await fetch('/connect/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-ness-connect-token': state.token },
+            body: JSON.stringify(payload)
+          });
+          if (r.status === 401) { handleUnauthorized(); return { ok: false }; }
+          return r.json();
+        } catch (_) {
+          return { ok: false };
+        }
+      }
+
+      function applyState(incoming, isFull) {
+        if (!incoming) return;
+        const prev = state.snap || {};
+        state.snap = isFull ? incoming : Object.assign({}, prev, incoming, {
+          lyrics: incoming.lyrics || prev.lyrics,
+          queue: incoming.queue || prev.queue
+        });
+        state.syncedAtLocalMs = Date.now();
+        renderAll();
+      }
+
+      function renderAll() {
+        const s = state.snap;
+        if (!s) return;
+        const t = s.track;
+        $('track-title').textContent = (t && t.title) || 'Belum Ada Lagu';
+        $('track-artist').textContent = (t && t.artist) || 'Putar lagu dari NESS Desktop atau tab Cari';
+
+        const isCast = s.activeTarget === 'cast' && s.castDevice;
+        const devLabel = isCast ? `TV: ${s.castDevice.name}` : (s.desktopName || 'NESS Desktop');
+        $('active-device-label').textContent = devLabel;
+        $('btn-open-devices').classList.toggle('is-cast', Boolean(isCast));
+
+        $('art-frame').classList.toggle('is-playing', Boolean(s.isPlaying));
+        $('play-icon').innerHTML = s.isPlaying ? PAUSE_SVG : PLAY_SVG;
+        $('btn-shuffle').classList.toggle('is-active', Boolean(s.shuffle));
+        $('btn-repeat').classList.toggle('is-active', s.repeat && s.repeat !== 'off');
+        $('btn-like').classList.toggle('is-liked', Boolean(s.liked));
+
+        const volPct = Math.round((Number(s.volume) || 0) * 100);
+        if (document.activeElement !== $('volume-slider')) {
+          $('volume-slider').value = String(volPct);
+        }
+        $('btn-mute').classList.toggle('is-active', Boolean(s.muted));
+
+        // Artwork update (only when changed to prevent flicker)
+        const rawArt = t && t.thumbnail ? t.thumbnail : '';
+        if (rawArt !== state.lastArtUrl) {
+          state.lastArtUrl = rawArt;
+          const img = $('cover-img');
+          const ph = $('cover-placeholder');
+          const amb = $('ambient-bg');
+          const proxied = rawArt ? artProxyUrl(rawArt) : '';
+          if (proxied && isSafeArtProxyPath(proxied)) {
+            img.src = proxied;
+            img.style.display = 'block';
+            ph.style.display = 'none';
+            amb.style.backgroundImage = `url("${proxied}")`;
+            amb.classList.add('has-art');
+          } else {
+            img.removeAttribute('src');
+            img.style.display = 'none';
+            ph.style.display = 'flex';
+            amb.classList.remove('has-art');
+            amb.style.backgroundImage = '';
+          }
+        }
+
+        renderLyricsIfChanged();
+        renderQueue();
+      }
+
+      function renderLyricsIfChanged() {
+        const lyr = state.snap && state.snap.lyrics;
+        const lines = (lyr && Array.isArray(lyr.lines)) ? lyr.lines : [];
+        const key = `${lyr?.trackKey || ''}:${lines.length}:${lyr?.provider || ''}`;
+        if (key === state.lastLyricsKey) return;
+        state.lastLyricsKey = key;
+        state.activeLyricIdx = -1;
+        state.userScrollUntil = 0;
+        clearTimeout(lyrHideTimer);
+        $('remote-return-live').classList.remove('is-visible');
+
+        const box = $('lyrics-scroll');
+        $('lyrics-provider-label').textContent = lyr && lyr.hasSync
+          ? `${(lyr.provider || 'Sync').toUpperCase()} · Ketuk untuk loncat`
+          : 'Teks statis';
+
+        if (lines.length === 0) {
+          box.innerHTML = '<div class="empty-state">Lirik belum tersedia untuk lagu ini.</div>';
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        lines.forEach((line, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lyric-line' + (line.isInstrumental ? ' is-interlude' : '');
+          btn.dataset.idx = String(idx);
+          btn.textContent = line.isInstrumental ? (line.kind === 'intro' ? 'Intro · Instrumental' : 'Instrumental') : (line.text || '');
+          btn.addEventListener('click', () => {
+            if (!lyr.hasSync) return;
+            state.userScrollUntil = 0;
+            $('remote-return-live').classList.remove('is-visible');
+            const scale = Number(lyr.timeScale) || 1;
+            const offset = Number(lyr.offsetSec) || 0;
+            const targetSec = Math.max(0, (Number(line.time) - offset) / scale);
+            sendCommand('seek', { positionSec: targetSec });
+            showToast(`Loncat ke ${fmtTime(targetSec)}`);
+          });
+          frag.appendChild(btn);
+        });
+        box.innerHTML = '';
+        box.appendChild(frag);
+      }
+
+      function syncActiveLyric(liveSec) {
+        const lyr = state.snap && state.snap.lyrics;
+        if (!lyr || !lyr.hasSync || !Array.isArray(lyr.lines) || lyr.lines.length === 0) return;
+        const scale = Number(lyr.timeScale) || 1;
+        const offset = Number(lyr.offsetSec) || 0;
+        const eff = Math.max(0, liveSec * scale + offset);
+        let activeIdx = -1;
+        for (let i = 0; i < lyr.lines.length; i++) {
+          if (eff >= (Number(lyr.lines[i].time) || 0)) activeIdx = i;
+          else break;
+        }
+        if (activeIdx === state.activeLyricIdx) return;
+        state.activeLyricIdx = activeIdx;
+
+        const box = $('lyrics-scroll');
+        const nodes = box.children;
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          n.classList.toggle('is-active', i === activeIdx);
+          n.classList.toggle('is-near', Math.abs(i - activeIdx) === 1);
+        }
+        if (state.activeTab === 'lyrics' && activeIdx >= 0 && nodes[activeIdx] && performance.now() >= state.userScrollUntil) {
+          const target = Math.max(0, nodes[activeIdx].offsetTop - box.clientHeight * 0.36);
+          box.scrollTo({ top: target, behavior: 'smooth' });
+        }
+      }
+
+      function createThumbEl(rawUrl) {
+        const img = document.createElement('img');
+        img.className = 'track-thumb';
+        img.alt = '';
+        img.loading = 'lazy';
+        const proxied = rawUrl ? artProxyUrl(rawUrl) : '';
+        if (proxied && isSafeArtProxyPath(proxied)) {
+          img.src = proxied;
+          img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+        } else {
+          img.style.visibility = 'hidden';
+        }
+        return img;
+      }
+
+      function renderQueue() {
+        const s = state.snap;
+        const q = (s && Array.isArray(s.queue)) ? s.queue : [];
+        const curIdx = Number(s && s.queueIndex) || 0;
+        const sig = q.length === 0
+          ? 'empty'
+          : `${curIdx}|${q.map((tr) => `${tr.queueIndex}:${tr.canonicalId || tr.id || ''}:${tr.title || ''}:${tr.thumbnail || ''}`).join('|')}`;
+        if (sig === state.lastQueueSig) return;
+        state.lastQueueSig = sig;
+
+        $('queue-count-label').textContent = `${q.length} lagu`;
+        const host = $('queue-list');
+        if (q.length === 0) {
+          host.innerHTML = '<div class="empty-state">Antrean masih kosong.</div>';
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        q.forEach((tr) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'track-item' + (tr.queueIndex === curIdx ? ' is-current' : '');
+          const img = createThumbEl(tr.thumbnail);
+          const info = document.createElement('div');
+          info.className = 'track-item-info';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'track-item-title';
+          titleEl.textContent = tr.title || 'Tanpa Judul';
+          const artistEl = document.createElement('div');
+          artistEl.className = 'track-item-artist';
+          artistEl.textContent = tr.artist || '';
+          info.appendChild(titleEl);
+          info.appendChild(artistEl);
+          row.appendChild(img);
+          row.appendChild(info);
+          row.addEventListener('click', () => {
+            sendCommand('playQueueIndex', { index: tr.queueIndex });
+            showToast(`Memutar ${tr.title}`);
+          });
+          frag.appendChild(row);
+        });
+        host.innerHTML = '';
+        host.appendChild(frag);
+      }
+
+      function tick60fps() {
+        const s = state.snap;
+        if (s) {
+          const durMs = Number(s.durationMs) || 0;
+          const posMs = state.draggingScrub ? Math.round(state.dragRatio * durMs) : getLivePositionMs();
+          const ratio = durMs > 0 ? Math.max(0, Math.min(1, posMs / durMs)) : 0;
+          $('scrubber-fill').style.transform = `scaleX(${ratio})`;
+          $('time-curr').textContent = fmtTime(posMs / 1000);
+          $('time-dur').textContent = fmtTime(durMs / 1000);
+          syncActiveLyric(posMs / 1000);
+        }
+        requestAnimationFrame(tick60fps);
+      }
+
+      function handleUnauthorized() {
+        clearTimeout(reconnectTimer);
+        localStorage.removeItem(TOKEN_KEY);
+        state.token = '';
+        state.lastArtUrl = '';
+        state.lastQueueSig = '';
+        const oldWs = state.ws;
+        state.ws = null;
+        if (oldWs) { try { oldWs.close(); } catch (_) {} }
+        state.connected = false;
+        setConnDot('err');
+        $('pair-screen').classList.remove('hidden');
+      }
+
+      function connectWs() {
+        clearTimeout(reconnectTimer);
+        if (!state.token) {
+          $('pair-screen').classList.remove('hidden');
+          return;
+        }
+        const prevWs = state.ws;
+        state.ws = null;
+        if (prevWs) {
+          try { prevWs.close(); } catch (_) {}
+        }
+
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = `${proto}//${location.host}/ws/connect?token=${encodeURIComponent(state.token)}`;
+        const ws = new WebSocket(url);
+        state.ws = ws;
+
+        ws.addEventListener('open', () => {
+          if (state.ws !== ws) return;
+          state.connected = true;
+          state.reconnectMs = 1000;
+          setConnDot('live');
+          $('pair-screen').classList.add('hidden');
+        });
+
+        ws.addEventListener('message', (ev) => {
+          if (state.ws !== ws) return;
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (msg.type === 'STATE_SNAPSHOT') applyState(msg.payload, true);
+          else if (msg.type === 'STATE_PATCH') applyState(msg.payload, false);
+        });
+
+        ws.addEventListener('close', (ev) => {
+          if (state.ws !== ws) return;
+          state.connected = false;
+          setConnDot('err');
+          if (ev.code === 4001) {
+            handleUnauthorized();
+            $('pair-error').textContent = 'Sesi diputus dari Desktop. Masukkan PIN baru.';
+            return;
+          }
+          clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(async () => {
+            if (!state.token || state.ws !== ws) return;
+            // Verify session still valid before looping
+            try {
+              const r = await fetch('/connect/state', { headers: { 'x-ness-connect-token': state.token } });
+              if (r.status === 401) { handleUnauthorized(); return; }
+              const d = await r.json();
+              if (d && d.state) applyState(d.state, true);
+            } catch (_) {}
+            if (!state.token || state.ws !== ws) return;
+            state.reconnectMs = Math.min(8000, state.reconnectMs * 1.6);
+            connectWs();
+          }, state.reconnectMs);
+        });
+      }
+
+      async function doPair(body) {
+        const res = await fetch('/connect/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !data.sessionToken) {
+          throw new Error(data.error || 'Gagal menghubungkan');
+        }
+        state.token = data.sessionToken;
+        localStorage.setItem(TOKEN_KEY, state.token);
+        $('pair-screen').classList.add('hidden');
+        $('pair-error').textContent = '';
+        if (data.state) applyState(data.state, true);
+        connectWs();
+      }
+
+      // Bind UI Events
+      $('pair-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pin = $('pin-input').value.replace(/\D+/g, '').trim();
+        if (pin.length !== 6) {
+          $('pair-error').textContent = 'Masukkan 6 angka PIN dari NESS Desktop.';
+          return;
+        }
+        $('pair-submit').disabled = true;
+        $('pair-error').textContent = '';
+        try {
+          await doPair({ pin });
+          showToast('Terhubung ke NESS Desktop');
+        } catch (err) {
+          $('pair-error').textContent = err.message;
+        } finally {
+          $('pair-submit').disabled = false;
+        }
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          state.activeTab = tab;
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('.view-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${tab}`));
+          if (tab === 'search') setTimeout(() => $('search-input').focus(), 80);
+        });
+      });
+
+      $('btn-play').addEventListener('click', () => sendCommand('toggle'));
+      $('btn-prev').addEventListener('click', () => sendCommand('prev'));
+      $('btn-next').addEventListener('click', () => sendCommand('next'));
+      $('btn-shuffle').addEventListener('click', () => sendCommand('shuffle'));
+      $('btn-repeat').addEventListener('click', () => sendCommand('repeat'));
+      $('btn-like').addEventListener('click', () => sendCommand('like'));
+      $('btn-mute').addEventListener('click', () => sendCommand('mute'));
+
+      let volTimer = 0;
+      $('volume-slider').addEventListener('input', (e) => {
+        const val = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+        clearTimeout(volTimer);
+        volTimer = setTimeout(() => sendCommand('volume', { value: val }), 60);
+      });
+
+      // Scrubber drag & tap
+      const scrubHit = $('scrubber-hit');
+      const ratioFromEvent = (ev) => {
+        const rect = scrubHit.getBoundingClientRect();
+        const x = (ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX) - rect.left;
+        return Math.max(0, Math.min(1, x / Math.max(1, rect.width)));
+      };
+      scrubHit.addEventListener('pointerdown', (e) => {
+        state.draggingScrub = true;
+        state.dragRatio = ratioFromEvent(e);
+        scrubHit.setPointerCapture(e.pointerId);
+      });
+      scrubHit.addEventListener('pointermove', (e) => {
+        if (!state.draggingScrub) return;
+        state.dragRatio = ratioFromEvent(e);
+      });
+      const endScrub = (e) => {
+        if (!state.draggingScrub) return;
+        state.draggingScrub = false;
+        const durSec = (Number(state.snap && state.snap.durationMs) || 0) / 1000;
+        if (durSec > 0) {
+          sendCommand('seek', { positionSec: state.dragRatio * durSec });
+        }
+      };
+      scrubHit.addEventListener('pointerup', endScrub);
+      scrubHit.addEventListener('pointercancel', () => { state.draggingScrub = false; });
+
+      // Lyrics manual scroll override + Return to Live button
+      const pauseLyrAuto = () => {
+        const lyr = state.snap && state.snap.lyrics;
+        if (!lyr || !lyr.hasSync || !Array.isArray(lyr.lines) || lyr.lines.length === 0) return;
+        state.userScrollUntil = performance.now() + 4500;
+        $('remote-return-live').classList.add('is-visible');
+        clearTimeout(lyrHideTimer);
+        lyrHideTimer = setTimeout(() => {
+          if (performance.now() >= state.userScrollUntil - 50) {
+            $('remote-return-live').classList.remove('is-visible');
+          }
+        }, 4600);
+      };
+      $('lyrics-scroll').addEventListener('wheel', pauseLyrAuto, { passive: true });
+      $('lyrics-scroll').addEventListener('touchstart', pauseLyrAuto, { passive: true });
+      $('remote-return-live').addEventListener('click', () => {
+        clearTimeout(lyrHideTimer);
+        state.userScrollUntil = 0;
+        state.activeLyricIdx = -1;
+        $('remote-return-live').classList.remove('is-visible');
+      });
+
+      // Search
+      document.querySelectorAll('.chip[data-plat]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.searchPlat = chip.dataset.plat;
+          document.querySelectorAll('.chip[data-plat]').forEach((c) => c.classList.toggle('active', c === chip));
+          if ($('search-input').value.trim()) $('search-form').requestSubmit();
+        });
+      });
+
+      $('search-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const q = $('search-input').value.trim();
+        if (!q || !state.token) return;
+        const host = $('search-results');
+        host.innerHTML = '<div class="empty-state">Mencari lagu...</div>';
+        try {
+          const r = await fetch(`/connect/search?q=${encodeURIComponent(q)}&platform=${encodeURIComponent(state.searchPlat)}`, {
+            headers: { 'x-ness-connect-token': state.token }
+          });
+          if (r.status === 401) { handleUnauthorized(); return; }
+          const data = await r.json();
+          const list = Array.isArray(data.tracks) ? data.tracks : [];
+          if (list.length === 0) {
+            host.innerHTML = '<div class="empty-state">Tidak ada hasil ditemukan.</div>';
+            return;
+          }
+          const frag = document.createDocumentFragment();
+          list.forEach((tr) => {
+            const row = document.createElement('div');
+            row.className = 'track-item';
+            const img = createThumbEl(tr.thumbnail);
+            const info = document.createElement('div');
+            info.className = 'track-item-info';
+            const titleEl = document.createElement('div');
+            titleEl.className = 'track-item-title';
+            titleEl.textContent = tr.title || 'Tanpa Judul';
+            const artistEl = document.createElement('div');
+            artistEl.className = 'track-item-artist';
+            artistEl.textContent = `${tr.artist || ''} · ${fmtTime(tr.duration)}`;
+            info.appendChild(titleEl);
+            info.appendChild(artistEl);
+
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'row-add-btn';
+            addBtn.setAttribute('aria-label', 'Tambah ke antrean');
+            addBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+            row.appendChild(img);
+            row.appendChild(info);
+            row.appendChild(addBtn);
+
+            row.addEventListener('click', (ev) => {
+              if (ev.target.closest('.row-add-btn')) return;
+              sendCommand('playTrack', { track: tr });
+              showToast(`Memutar ${tr.title}`);
+            });
+            addBtn.addEventListener('click', () => {
+              sendCommand('enqueue', { track: tr });
+              showToast(`Ditambahkan ke antrean`);
+            });
+            frag.appendChild(row);
+          });
+          host.innerHTML = '';
+          host.appendChild(frag);
+        } catch (_) {
+          host.innerHTML = '<div class="empty-state">Gagal mencari. Periksa koneksi Wi-Fi.</div>';
+        }
+      });
+
+      // Device Switcher Bottom Sheet
+      function renderDeviceSheet() {
+        const s = state.snap || {};
+        const host = $('device-sheet-list');
+        const isCast = s.activeTarget === 'cast' && s.castDevice;
+        const frag = document.createDocumentFragment();
+
+        // 1. Desktop PC row
+        const pcRow = document.createElement('button');
+        pcRow.type = 'button';
+        pcRow.className = 'device-row' + (!isCast ? ' active' : '');
+        pcRow.innerHTML = `
+          <div>
+            <div class="device-row-name"></div>
+            <div class="device-row-sub">Speaker &amp; Output PC Desktop</div>
+          </div>
+          <span class="pane-sub">${!isCast ? 'Aktif' : 'Pindah'}</span>
+        `;
+        pcRow.querySelector('.device-row-name').textContent = s.desktopName || 'NESS Desktop';
+        pcRow.addEventListener('click', async () => {
+          if (isCast) {
+            await sendCommand('castStop');
+            showToast('Kembali ke speaker PC');
+          }
+          $('device-sheet').classList.remove('open');
+        });
+        frag.appendChild(pcRow);
+
+        // 2. Smart TVs
+        const tvs = state.discoveredTvs.slice();
+        if (isCast && !tvs.some((d) => d.id === s.castDevice.id)) {
+          tvs.unshift(s.castDevice);
+        }
+        tvs.forEach((tv) => {
+          const active = isCast && s.castDevice.id === tv.id;
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'device-row' + (active ? ' active' : '');
+          const metaDiv = document.createElement('div');
+          const nameDiv = document.createElement('div');
+          nameDiv.className = 'device-row-name';
+          nameDiv.textContent = tv.name || 'Smart TV';
+          const subDiv = document.createElement('div');
+          subDiv.className = 'device-row-sub';
+          subDiv.textContent = `Smart TV · ${String(tv.protocol || 'Cast').toUpperCase()}`;
+          metaDiv.appendChild(nameDiv);
+          metaDiv.appendChild(subDiv);
+
+          const statusSpan = document.createElement('span');
+          statusSpan.className = 'pane-sub';
+          statusSpan.textContent = active ? 'Aktif' : 'Cast';
+
+          row.appendChild(metaDiv);
+          row.appendChild(statusSpan);
+          row.addEventListener('click', async () => {
+            if (!active) {
+              await sendCommand('castConnect', { deviceId: tv.id });
+              showToast(`Menghubungkan ke ${tv.name}...`);
+            }
+            $('device-sheet').classList.remove('open');
+          });
+          frag.appendChild(row);
+        });
+
+        host.innerHTML = '';
+        host.appendChild(frag);
+      }
+
+      async function scanTvs() {
+        $('btn-scan-tv').textContent = 'Memindai...';
+        try {
+          const r = await fetch('/connect/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-ness-connect-token': state.token },
+            body: JSON.stringify({ action: 'castDiscover' })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (Array.isArray(d.devices)) state.discoveredTvs = d.devices;
+          renderDeviceSheet();
+        } catch (_) {}
+        $('btn-scan-tv').textContent = 'Pindai TV';
+      }
+
+      $('btn-open-devices').addEventListener('click', () => {
+        renderDeviceSheet();
+        $('device-sheet').classList.add('open');
+        scanTvs();
+      });
+      $('btn-scan-tv').addEventListener('click', scanTvs);
+      $('btn-close-sheet').addEventListener('click', () => $('device-sheet').classList.remove('open'));
+      $('device-sheet').addEventListener('click', (e) => {
+        if (e.target === $('device-sheet')) $('device-sheet').classList.remove('open');
+      });
+      $('btn-unpair').addEventListener('click', async () => {
+        $('device-sheet').classList.remove('open');
+        const tok = state.token;
+        if (tok) {
+          await fetch('/connect/unpair', {
+            method: 'POST',
+            headers: { 'x-ness-connect-token': tok }
+          }).catch(() => {});
+        }
+        handleUnauthorized();
+        showToast('Sesi diputuskan');
+      });
+
+      // Bootstrap: check QR ?pair= token first, then stored sessionToken
+      (async function boot() {
+        requestAnimationFrame(tick60fps);
+        const params = new URLSearchParams(location.search);
+        const qrToken = params.get('pair');
+        if (qrToken) {
+          try {
+            history.replaceState({}, '', '/remote');
+            await doPair({ pairToken: qrToken });
+            showToast('Terhubung lewat QR');
+            return;
+          } catch (err) {
+            $('pair-screen').classList.remove('hidden');
+            $('pair-error').textContent = err.message || 'QR sudah kedaluwarsa. Masukkan PIN.';
+            return;
+          }
+        }
+        if (state.token) {
+          connectWs();
+        } else {
+          $('pair-screen').classList.remove('hidden');
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

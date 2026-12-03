@@ -3152,7 +3152,7 @@ body.ness-scrolling .bento-clock-digits {
   position: fixed;
   right: 20px;
   bottom: 96px;
-  width: 336px;
+  width: 392px;
   max-width: calc(100vw - 32px);
   z-index: 9500;
   border-radius: 20px;
@@ -6025,7 +6025,7 @@ body.bento-mode > .riff-ctx-menu {
    ========================================================================== */
 .bento-devices-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 5px;
   padding: 4px;
   margin-bottom: 10px;
@@ -8313,4 +8313,189 @@ body.classic-track-rows .track-row {
   padding-top: 4px !important;
   padding-bottom: 4px !important;
   border-radius: 8px !important;
+}
+
+/* Smart Lyrics Return-to-Live Pill */
+#bento-lyrics-pane {
+  position: relative;
+}
+.bento-lyrics-return-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 18, 26, 0.84);
+  color: #f5f5f7;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), background-color 140ms ease;
+}
+.bento-lyrics-return-btn.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.bento-lyrics-return-btn:hover {
+  background: rgba(34, 34, 48, 0.94);
+}
+body.bento-mode.theme-light .bento-lyrics-return-btn {
+  background: rgba(255, 255, 255, 0.92);
+  color: #111827;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+/* NESS Connect Remote HP Tab inside Devices Popover */
+.bento-remote-off {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 10px 6px;
+  text-align: left;
+}
+.bento-remote-off-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.bento-remote-off-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.72);
+}
+.bento-remote-primary-btn {
+  margin-top: 4px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: #ffffff;
+  color: #111115;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+.bento-remote-primary-btn:hover { opacity: 0.92; }
+.bento-remote-primary-btn:active { transform: scale(0.98); }
+
+.bento-remote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+.bento-remote-qr-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.bento-remote-qr-box {
+  width: 156px;
+  height: 156px;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.bento-remote-qr-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bento-remote-creds {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bento-remote-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.56);
+}
+.bento-remote-pin {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+.bento-remote-url {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.84);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 6px;
+}
+.bento-remote-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bento-remote-clients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+.bento-remote-client-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  color: #D1FAE5;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.bento-remote-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34D399;
+}
+.bento-remote-client-empty {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+}
+.bento-remote-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.bento-mode.theme-light .bento-remote-off-title,
+body.bento-mode.theme-light .bento-remote-pin { color: #0F172A; }
+body.bento-mode.theme-light .bento-remote-off-desc,
+body.bento-mode.theme-light .bento-remote-label,
+body.bento-mode.theme-light .bento-remote-client-empty { color: rgba(15, 23, 42, 0.64); }
+body.bento-mode.theme-light .bento-remote-url { color: rgba(15, 23, 42, 0.86); }
+body.bento-mode.theme-light .bento-remote-primary-btn { background: #0F172A; color: #ffffff; }
+body.bento-mode.theme-light .bento-remote-qr-box { border: 1px solid rgba(15, 23, 42, 0.14); }
+body.bento-mode.theme-light .bento-remote-clients { border-top-color: rgba(15, 23, 42, 0.10); }
+body.bento-mode.theme-light .bento-remote-client-pill {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #065F46;
 }

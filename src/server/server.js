@@ -8441,7 +8441,20 @@ const TOKEN_PROTECTED_ROUTES = new Set([
   '/api/yandex-import',
   '/api/tiktok-import',
   '/api/vk-import',
-  '/api/check-playlist-unavailable'
+  '/api/check-playlist-unavailable',
+  '/api/connect/status',
+  '/api/connect/enable',
+  '/api/connect/disable',
+  '/api/connect/reset-pin',
+  '/api/connect/state',
+  '/api/cast/discover',
+  '/api/cast/status',
+  '/api/cast/connect',
+  '/api/cast/control',
+  '/api/bt/devices',
+  '/api/bt/scan',
+  '/api/bt/pair',
+  '/api/bt/connect'
 ]);
 
 function getServerToken() {
@@ -8464,7 +8477,7 @@ let i18nJobRunning = false;
 const activeRequests = new Map();
 let activeReqSeq = 0;
 const LONG_LIVED_ROUTES = new Set([
-  '/api/audio-proxy', '/api/lyrics-stream', '/api/local-track', '/api/downloaded-track',
+  '/api/audio-proxy', '/api/lyrics-stream', '/api/connect/desktop-events', '/api/local-track', '/api/downloaded-track',
   '/api/library-file', '/api/download', '/api/encode',
   '/api/playlist-import', '/api/spotify-import', '/api/apple-import', '/api/yandex-import',
   '/api/tiktok-import', '/api/vk-import'
@@ -8519,6 +8532,23 @@ const { createDownloadEncodeRoutes } = require('./routes/download-encode');
 const { createDiscoveryRoutes } = require('./routes/discovery');
 const { createImportersRoutes } = require('./routes/importers');
 const { createLyricsServiceRoutes } = require('./routes/lyrics-service');
+const { createConnectHub } = require('./connect-hub');
+
+let _connectHub = null;
+function getConnectHub() {
+  if (!_connectHub) {
+    let appVer = '1.1.0';
+    try { appVer = require('../../package.json').version || appVer; } catch (_) {}
+    _connectHub = createConnectHub({
+      getInternalPort: () => ACTIVE_PORT || PORT,
+      getServerToken,
+      castManager,
+      appVersion: appVer,
+      logger
+    });
+  }
+  return _connectHub;
+}
 
 const serverCtx = createServerContext({
   PORT,
@@ -9868,16 +9898,29 @@ async function requestHandler(req, res) {
   }
 
   // In-app Smart TV / Chromecast / DLNA Cast & Windows Bluetooth Pairing endpoints
-  const readJsonBody = () => new Promise((resolve) => {
+  const readJsonBody = (maxBytes = 65536) => new Promise((resolve) => {
     let raw = '';
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      resolve(val);
+    };
     req.on('data', (c) => {
+      if (done) return;
       raw += c;
-      if (raw.length > 65536) req.destroy();
+      if (raw.length > maxBytes) {
+        req.removeAllListeners('data');
+        req.removeAllListeners('end');
+        req.resume();
+        finish({ __tooLarge: true });
+      }
     });
     req.on('end', () => {
-      try { resolve(raw ? JSON.parse(raw) : {}); } catch (_) { resolve({}); }
+      try { finish(raw ? JSON.parse(raw) : {}); } catch (_) { finish({}); }
     });
-    req.on('error', () => resolve({}));
+    req.on('error', () => finish({}));
+    req.on('close', () => finish({}));
   });
 
   if (parsedUrl.pathname === '/api/cast/discover' && req.method === 'GET') {
@@ -9932,6 +9975,57 @@ async function requestHandler(req, res) {
     const out = await btManager.connectAudioDevice(body.id).catch((e) => ({ ok: false, error: e.message }));
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(out));
+  }
+
+  // NESS Connect (LAN WebSocket Remote Control & Smart TV Bridge)
+  if (parsedUrl.pathname === '/api/connect/status' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(getConnectHub().getInfo()));
+  }
+
+  if (parsedUrl.pathname === '/api/connect/enable' && req.method === 'POST') {
+    const body = await readJsonBody();
+    if (body.__tooLarge) {
+      res.writeHead(413, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'payload too large' }));
+    }
+    const hasPort = body.port !== undefined && body.port !== null && body.port !== '' && Number.isFinite(Number(body.port));
+    const reqPort = hasPort ? Number(body.port) : undefined;
+    const info = await getConnectHub().start(reqPort).catch((e) => ({ ok: false, error: e.message }));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(info));
+  }
+
+  if (parsedUrl.pathname === '/api/connect/disable' && req.method === 'POST') {
+    await getConnectHub().stop().catch(() => {});
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(getConnectHub().getInfo()));
+  }
+
+  if (parsedUrl.pathname === '/api/connect/reset-pin' && req.method === 'POST') {
+    const info = getConnectHub().resetPairing();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(info));
+  }
+
+  if (parsedUrl.pathname === '/api/connect/state' && req.method === 'POST') {
+    const body = await readJsonBody(512 * 1024);
+    if (body.__tooLarge) {
+      res.writeHead(413, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'payload too large' }));
+    }
+    const st = getConnectHub().updateDesktopState(body);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, rev: st.rev }));
+  }
+
+  if (parsedUrl.pathname === '/api/connect/desktop-events' && req.method === 'GET') {
+    const tok = String((parsedUrl.query && parsedUrl.query.token) || req.headers['x-riff-token'] || '');
+    if (!tokenMatches(tok)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
+    }
+    return getConnectHub().attachDesktopEventStream(req, res);
   }
 
   if (parsedUrl.pathname === '/api/lyrics-options') {
@@ -10004,6 +10098,7 @@ function startServer(port = PORT) {
 
 function stopServer() {
   castManager.shutdown().catch(() => {});
+  if (_connectHub) _connectHub.stop().catch(() => {});
   closeSpotifyCallbackServer();
   if (!server.listening) return Promise.resolve();
   return new Promise((resolve, reject) => {

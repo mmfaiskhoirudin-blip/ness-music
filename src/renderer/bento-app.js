@@ -1263,6 +1263,22 @@
         getActiveTrack: () => bentoState.activeTrack || (window.state && window.state.currentTrack) || null
       });
     }
+    if (window.NessConnect && typeof window.NessConnect.init === 'function') {
+      window.NessConnect.init({
+        apiUrl,
+        showToast: showBentoToast,
+        getAudioEl,
+        getBentoState: () => bentoState,
+        togglePlay: handleTogglePlay,
+        nextTrack: handleNextTrack,
+        prevTrack: handlePrevTrack,
+        toggleShuffle,
+        cycleRepeat,
+        toggleLike: toggleLikeActiveTrack,
+        isTrackLiked,
+        playTrack: (tr, list, idx) => playBentoTrack(tr, list || [tr], Number.isFinite(Number(idx)) ? Number(idx) : 0)
+      });
+    }
 
     // 2. Main Bento Application Frame
     const root = document.createElement('div');

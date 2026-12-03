@@ -322,6 +322,11 @@ async function boot() {
   app.use('/api', (req, res) => {
     const targetPath = req.originalUrl;
     const basePathname = (req.baseUrl || '') + (req.path || '');
+    // Block desktop-only host-control endpoints from public LAN web-server proxy
+    if (/^\/api\/(?:connect|cast|bt)(?:\/|$)/i.test(basePathname)) {
+      res.status(403).json({ ok: false, error: 'Desktop-only endpoint' });
+      return;
+    }
     const ttl = req.method === 'GET' ? (CACHE_TTL_BY_PATH[basePathname] || 0) : 0;
     const hasBust = /[?&](bust|_t|forceYtDlp)=/.test(targetPath);
 

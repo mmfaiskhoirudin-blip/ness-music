@@ -16,6 +16,7 @@
     bluetooth: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>',
     tv: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
     cast: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>',
+    phone: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
     check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
     refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>'
   };
@@ -92,6 +93,7 @@
         <button type="button" class="bento-devices-tab active" data-dev-tab="local" role="tab" aria-selected="true">${ICONS.speaker}<span>Output</span></button>
         <button type="button" class="bento-devices-tab" data-dev-tab="bluetooth" role="tab" aria-selected="false">${ICONS.bluetooth}<span>Bluetooth</span></button>
         <button type="button" class="bento-devices-tab" data-dev-tab="cast" role="tab" aria-selected="false">${ICONS.cast}<span>Smart TV</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="remote" role="tab" aria-selected="false">${ICONS.phone}<span>Remote</span></button>
       </div>
       <div class="bento-devices-pane active" id="bento-dev-pane-local">
         <div class="bento-devices-list" id="bento-devices-list"></div>
@@ -110,6 +112,9 @@
         </div>
         <div id="bento-cast-active-banner" class="bento-cast-banner" style="display:none;"></div>
         <div class="bento-devices-list" id="bento-cast-list"></div>
+      </div>
+      <div class="bento-devices-pane" id="bento-dev-pane-remote">
+        <div id="bento-remote-pane-body"></div>
       </div>
     `;
   }
@@ -498,6 +503,9 @@
         }
         updateTriggerBadge();
         renderCastList();
+        if (window.NessConnect && typeof window.NessConnect.scheduleStatePush === 'function') {
+          window.NessConnect.scheduleStatePush(120);
+        }
         deps.showToast(`Memutar di ${device.name}`);
       } else {
         deps.showToast((d && d.error) || `Gagal Cast ke ${device.name}`);
@@ -525,23 +533,51 @@
       }
       updateTriggerBadge();
       renderCastList();
+      if (window.NessConnect && typeof window.NessConnect.scheduleStatePush === 'function') {
+        window.NessConnect.scheduleStatePush(120);
+      }
     } catch (_) {}
   }
 
+  function syncExternalCastState(nextState) {
+    if (nextState === null) {
+      devState.activeCast = null;
+      const audio = deps.getAudioEl();
+      if (audio) audio.muted = false;
+    } else if (devState.activeCast && typeof nextState === 'string') {
+      devState.activeCast.state = nextState;
+    }
+    updateTriggerBadge();
+    renderCastList();
+  }
+
   function switchTab(tab) {
-    devState.tab = ['local', 'bluetooth', 'cast'].includes(tab) ? tab : 'local';
+    devState.tab = ['local', 'bluetooth', 'cast', 'remote'].includes(tab) ? tab : 'local';
     document.querySelectorAll('.bento-devices-tab[data-dev-tab]').forEach((b) => {
       const isAct = b.dataset.devTab === devState.tab;
       b.classList.toggle('active', isAct);
       b.setAttribute('aria-selected', String(isAct));
     });
-    ['local', 'bluetooth', 'cast'].forEach((k) => {
+    ['local', 'bluetooth', 'cast', 'remote'].forEach((k) => {
       const pane = document.getElementById(`bento-dev-pane-${k}`);
       if (pane) pane.classList.toggle('active', k === devState.tab);
     });
     if (devState.tab === 'local') refreshLocalOutputs().catch(() => {});
     else if (devState.tab === 'bluetooth') refreshBluetoothPaired().catch(() => {});
     else if (devState.tab === 'cast') discoverCastDevices().catch(() => {});
+    else if (devState.tab === 'remote' && window.NessConnect) window.NessConnect.refreshStatus().catch(() => {});
+  }
+
+  async function castToDeviceById(deviceId) {
+    if (!deviceId) return false;
+    let dev = devState.castDevices.find((d) => d && d.id === deviceId);
+    if (!dev) {
+      await discoverCastDevices().catch(() => {});
+      dev = devState.castDevices.find((d) => d && d.id === deviceId);
+    }
+    if (!dev) return false;
+    await castActiveTrackToDevice(dev);
+    return true;
   }
 
   function setOpen(open) {
@@ -593,7 +629,11 @@
         refreshBtn.classList.add('is-spinning');
         const job = devState.tab === 'bluetooth'
           ? refreshBluetoothPaired()
-          : (devState.tab === 'cast' ? discoverCastDevices() : refreshLocalOutputs());
+          : (devState.tab === 'cast'
+            ? discoverCastDevices()
+            : (devState.tab === 'remote' && window.NessConnect
+              ? window.NessConnect.refreshStatus()
+              : refreshLocalOutputs()));
         Promise.resolve(job).finally(() => setTimeout(() => refreshBtn.classList.remove('is-spinning'), 260));
       });
     }
@@ -616,7 +656,8 @@
 
     // Auto-sync track switches & play/pause to an active Smart TV Cast session
     const audioEl = deps.getAudioEl();
-    if (audioEl) {
+    if (audioEl && !audioEl.__nessDevicesBound) {
+      audioEl.__nessDevicesBound = true;
       let lastCastSrc = '';
       audioEl.addEventListener('loadedmetadata', () => {
         if (!devState.activeCast || !devState.activeCast.device) return;
@@ -657,6 +698,8 @@
     refreshBluetoothPaired,
     scanBluetoothNearby,
     discoverCastDevices,
+    castToDeviceById,
+    syncExternalCastState,
     sendCastControl,
     getState: () => ({
       open: devState.open,
