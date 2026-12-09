@@ -90,19 +90,25 @@ test('all 4 extracted bento controller modules instantiate cleanly and expose ex
   }
 });
 
-test('index.html loads all 4 extracted bento controller scripts before bento-app.js', () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+test('index.html loads minified esbuild bundle containing all 4 extracted bento controller scripts before bento-app.js', () => {
+  const { BENTO_JS_FILES } = require('./build-renderer-bundle');
   const expectedOrder = [
-    'modules/bento-island-bridge.js',
-    'modules/bento-lyrics.js',
-    'modules/bento-marquee.js',
-    'modules/bento-discovery.js',
-    'bento-app.js'
+    'src/renderer/modules/bento-island-bridge.js',
+    'src/renderer/modules/bento-lyrics.js',
+    'src/renderer/modules/bento-marquee.js',
+    'src/renderer/modules/bento-discovery.js',
+    'src/renderer/bento-app.js'
   ];
   let prevIdx = -1;
   for (const src of expectedOrder) {
-    const idx = html.indexOf(`<script src="${src}"></script>`);
-    assert.ok(idx > prevIdx, `Expected ${src} to load after previous script in index.html`);
+    const idx = BENTO_JS_FILES.indexOf(src);
+    assert.ok(idx > prevIdx, `Expected ${src} to appear after previous script in BENTO_JS_FILES`);
     prevIdx = idx;
   }
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+  assert.ok(html.includes('<link rel="stylesheet" href="dist/ness-styles.min.css">'));
+  assert.ok(html.includes('<script src="dist/ness-core-base.min.js"></script>'));
+  assert.ok(html.includes('<script src="dist/ness-core-modules.min.js"></script>'));
+  assert.ok(html.includes('<script src="dist/ness-bento-bundle.min.js"></script>'));
+  assert.ok(!html.includes('Material+Symbols'), 'External Material Symbols font link must be removed');
 });

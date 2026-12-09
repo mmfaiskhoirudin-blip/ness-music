@@ -294,31 +294,45 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
     }
   }
 
+  function toProxiedImageUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s || !/^https?:\/\//i.test(s)) return s;
+    if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(s)) return s;
+    const p = (typeof window !== 'undefined' && typeof window.getNessServerPort === 'function')
+      ? window.getNessServerPort()
+      : ((typeof state !== 'undefined' && state && state.serverPort) || 38479);
+    return `http://127.0.0.1:${p}/api/image-proxy?url=${encodeURIComponent(s)}`;
+  }
+
   function extractDominantColor(imgSrc) {
     return new Promise((resolve) => {
       if (!imgSrc) return resolve('#6750A4');
       const img = new Image();
       img.crossOrigin = 'Anonymous';
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        canvas.width = 10;
-        canvas.height = 10;
-        ctx.drawImage(img, 0, 0, 10, 10);
-        const data = ctx.getImageData(0, 0, 10, 10).data;
-        let r = 0, g = 0, b = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          r += data[i]; g += data[i+1]; b += data[i+2];
+        try {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          canvas.width = 10;
+          canvas.height = 10;
+          ctx.drawImage(img, 0, 0, 10, 10);
+          const data = ctx.getImageData(0, 0, 10, 10).data;
+          let r = 0, g = 0, b = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            r += data[i]; g += data[i+1]; b += data[i+2];
+          }
+          const count = data.length / 4;
+          r = Math.floor(r / count);
+          g = Math.floor(g / count);
+          b = Math.floor(b / count);
+          const hex = '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+          resolve(hex);
+        } catch (_) {
+          resolve('#6750A4');
         }
-        const count = data.length / 4;
-        r = Math.floor(r / count);
-        g = Math.floor(g / count);
-        b = Math.floor(b / count);
-        const hex = '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
-        resolve(hex);
       };
       img.onerror = () => resolve('#6750A4');
-      img.src = imgSrc;
+      img.src = toProxiedImageUrl(imgSrc);
     });
   }
 
@@ -543,7 +557,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       img.onerror = () => {
         resolve({ accent: '#6750A4', accent2: '#9A82DB', luminance: 0.2, saturation: 0.5 });
       };
-      img.src = imgSrc;
+      img.src = toProxiedImageUrl(imgSrc);
     });
   }
 
@@ -663,7 +677,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
     img.onerror = () => {
       if (img.crossOrigin) { img.crossOrigin = null; img.src = url; }
     };
-    img.src = url;
+    img.src = toProxiedImageUrl(url);
     try { window.dispatchEvent(new CustomEvent('ness-bg-layer-updated', { detail: { kind: 'cover', enabled: true, url } })); } catch (_) {}
   }
 

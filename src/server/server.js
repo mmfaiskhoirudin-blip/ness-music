@@ -8623,8 +8623,9 @@ const { extractSpeedVariantKind, decodeUtf8Chunks, hasWrongScriptLyrics, normali
 
 async function requestHandler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-riff-token, Range, Accept, X-Requested-With');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 
   const requestOrigin = req.headers.origin;
   if (requestOrigin && requestOrigin !== 'null') {
@@ -9668,14 +9669,19 @@ async function requestHandler(req, res) {
       res.writeHead(400);
       return res.end();
     }
+    let host = '';
+    try { host = new URL(target).hostname.replace(/^\[|\]$/g, '').toLowerCase(); } catch (e) {}
+    const { isPrivateOrBlockedIp } = require('./connect-hub');
+    if (!host || host === 'localhost' || host.endsWith('.local') || (require('net').isIP(host) && isPrivateOrBlockedIp(host))) {
+      res.writeHead(403);
+      return res.end();
+    }
     const key = crypto.createHash('sha1').update(target).digest('hex');
     const cachePath = path.join(THUMBNAILS_DIR, `proxy-${key}.img`);
     let buffer = null;
     try {
       if (fs.existsSync(cachePath)) buffer = await fs.promises.readFile(cachePath);
     } catch (e) {}
-    let host = '';
-    try { host = new URL(target).hostname; } catch (e) {}
     const hostDead = !!host && (thumbHostFails.get(host) || 0) > Date.now();
     if (!buffer && !hostDead) {
       try {
@@ -9684,8 +9690,10 @@ async function requestHandler(req, res) {
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }
         });
         if (!r.ok) throw new Error(String(r.status));
+        const ct = String(r.headers.get('content-type') || '').toLowerCase();
+        if (ct && !/^image\/(jpeg|jpg|png|webp|gif|avif)\b/i.test(ct)) throw new Error('non-image');
         const data = Buffer.from(await r.arrayBuffer());
-        if (data.length < 500) throw new Error('empty image');
+        if (data.length < 500 || data.length > 8 * 1024 * 1024) throw new Error('invalid image size');
         buffer = data;
         fs.promises.writeFile(cachePath, data).catch(() => {});
       } catch (e) {
@@ -9699,10 +9707,15 @@ async function requestHandler(req, res) {
       }
     }
     if (!buffer) {
-      res.writeHead(302, { Location: target });
+      res.writeHead(404);
       return res.end();
     }
-    res.writeHead(200, { 'Content-Type': imageContentType(buffer), 'Cache-Control': 'public, max-age=31536000' });
+    res.writeHead(200, {
+      'Content-Type': imageContentType(buffer),
+      'Cache-Control': 'public, max-age=31536000',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'cross-origin'
+    });
     return res.end(buffer);
   }
 

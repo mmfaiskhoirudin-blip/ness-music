@@ -3,8 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { buildRendererBundles } = require('./build-renderer-bundle');
 
 const root = path.resolve(__dirname, '..');
+
+// Always regenerate minified esbuild renderer bundles before validating assets
+const bundleStats = buildRendererBundles();
 
 const requiredFiles = [
   'web-server.js',
@@ -114,4 +118,9 @@ const htmlAssetsChecked =
   validateHtmlLocalAssets('src/renderer/index.html') +
   validateHtmlLocalAssets('src/renderer/island.html');
 
-console.log(`NESS build check passed (${jsFilesToCheck.length} JS modules validated, ${htmlAssetsChecked} HTML local assets verified).`);
+console.log(
+  `NESS build check passed (${jsFilesToCheck.length} JS modules validated, ${htmlAssetsChecked} HTML local assets verified, ` +
+  `esbuild ${bundleStats.elapsedMs}ms: CSS ${bundleStats.css.rawKB}KB->${bundleStats.css.minKB}KB, ` +
+  `CoreJS ${bundleStats.legacyJs.rawKB}KB->${bundleStats.legacyJs.minKB}KB, ` +
+  `BentoJS ${bundleStats.bentoJs.rawKB}KB->${bundleStats.bentoJs.minKB}KB).`
+);

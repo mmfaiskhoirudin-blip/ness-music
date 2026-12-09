@@ -537,7 +537,7 @@ function runGUI() {
                                    additionalArguments: [`--riff-token=${getServerToken()}`, `--ness-port=${serverPort}`],
                                    nodeIntegration: false,
                                    contextIsolation: true,
-                                   webSecurity: false,
+                                   webSecurity: true,
                                    backgroundThrottling: false,
                                    spellcheck: false
                                    }
@@ -916,7 +916,7 @@ function runGUI() {
         preload: path.join(__dirname, 'preload.js'),
         nodeIntegration: false,
         contextIsolation: true,
-        webSecurity: false,
+        webSecurity: true,
         backgroundThrottling: true
       }
     });

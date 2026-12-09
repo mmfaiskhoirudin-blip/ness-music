@@ -13,3 +13,4 @@ public/assets/aistudio/
 docs/PROGRESS.md
 .agents/
 bin/*.exe
+src/renderer/dist/

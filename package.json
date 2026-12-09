@@ -1,7 +1,7 @@
 {
   "name": "ness-music",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "NESS Music",
   "repository": {
     "type": "git",
@@ -15,8 +15,8 @@
     "start": "electron .",
     "start:web": "node web-server.js",
     "build": "node scripts/build-check.js",
-    "dist:win": "electron-builder --win",
-    "dist:dir": "electron-builder --dir",
+    "dist:win": "node scripts/build-check.js && electron-builder --win",
+    "dist:dir": "node scripts/build-check.js && electron-builder --dir",
     "lint": "node scripts/build-check.js",
     "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/bento-modules-contract.test.js scripts/canonical-track.test.js scripts/connect-hub.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/stream-guard.test.js scripts/port-isolation.test.js scripts/server-routes-contract.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js",
     "clean": "rm -rf dist"
@@ -85,6 +85,7 @@
   },
   "devDependencies": {
     "electron": "^41.7.1",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2"
   }
 }
