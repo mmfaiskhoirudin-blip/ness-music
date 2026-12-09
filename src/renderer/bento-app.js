@@ -1755,6 +1755,31 @@
     for (const id of ids) {
       dom[id] = document.getElementById(id);
     }
+
+    if (window.NessCommandPalette && typeof window.NessCommandPalette.mount === 'function') {
+      window.NessCommandPalette.mount({
+        showToast: showBentoToast,
+        openView: (v) => switchView(v),
+        openPlaylist: (_id, plObj) => { if (plObj) openUserPlaylist(plObj); },
+        openSettings: (cat) => {
+          if (dom['bento-drawer-backdrop']) {
+            if (typeof bentoState.syncSettingsModalInputs === 'function') bentoState.syncSettingsModalInputs();
+            dom['bento-drawer-backdrop'].classList.add('is-open');
+            dom['bento-drawer-backdrop'].setAttribute('aria-hidden', 'false');
+            activateNativeSettingsCategory(cat || 'interface');
+          }
+        },
+        runOnlineSearch: (q) => {
+          switchView('search');
+          if (dom['bento-search-input']) dom['bento-search-input'].value = q;
+          performSearch(q);
+        },
+        playTrack: (tr, list, idx) => playBentoTrack(tr, list || [tr], Number.isFinite(Number(idx)) ? Number(idx) : 0),
+        togglePlay: handleTogglePlay,
+        openEqualizer: () => switchView('eq'),
+        openSingMode: () => { if (dom['bottom-btn-sing']) dom['bottom-btn-sing'].click(); }
+      });
+    }
   }
 
   // ==========================================================================
@@ -1986,11 +2011,119 @@
       themeSection.insertBefore(card, themeSection.firstChild);
     }
 
+    // Inject Quick Diagnostics, 1-Click yt-dlp Updater & Playlist Auto-Backup card into Advanced section
+    const advancedSection = nativeSettings.querySelector('.settings-section[data-cat="advanced"]');
+    if (advancedSection && !document.getElementById('ness-diagnostics-card')) {
+      const diagCard = document.createElement('div');
+      diagCard.id = 'ness-diagnostics-card';
+      diagCard.className = 'm3-group ness-bento-settings-card';
+      diagCard.innerHTML = `
+        <div class="bento-setting-group-title">Diagnostik Cepat &amp; Mesin Audio</div>
+        <div class="bento-setting-desc">Pantau kesehatan server lokal, mesin pemutar yt-dlp, NESS Connect, dan cadangan otomatis playlist.</div>
+        <div class="ness-diag-grid" id="ness-diag-grid">
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-server"></span><div class="ness-diag-text"><span class="ness-diag-lbl">Server Internal</span><span class="ness-diag-val" id="diag-val-server">Memeriksa...</span></div></div>
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-connect"></span><div class="ness-diag-text"><span class="ness-diag-lbl">NESS Connect LAN</span><span class="ness-diag-val" id="diag-val-connect">-</span></div></div>
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-ytdlp"></span><div class="ness-diag-text"><span class="ness-diag-lbl">Engine yt-dlp</span><span class="ness-diag-val" id="diag-val-ytdlp">-</span></div></div>
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-ffmpeg"></span><div class="ness-diag-text"><span class="ness-diag-lbl">Audio ffmpeg</span><span class="ness-diag-val" id="diag-val-ffmpeg">-</span></div></div>
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-cache"></span><div class="ness-diag-text"><span class="ness-diag-lbl">Cache Audio</span><span class="ness-diag-val" id="diag-val-cache">-</span></div></div>
+          <div class="ness-diag-item"><span class="ness-diag-dot" id="diag-dot-backup"></span><div class="ness-diag-text"><span class="ness-diag-lbl">Cadangan Playlist</span><span class="ness-diag-val" id="diag-val-backup">-</span></div></div>
+        </div>
+        <div class="ness-diag-actions">
+          <button type="button" class="bento-action-btn" id="ness-diag-refresh-btn">Periksa Ulang</button>
+          <button type="button" class="bento-action-btn" id="ness-diag-ytdlp-btn">Update yt-dlp</button>
+          <button type="button" class="bento-action-btn" id="ness-diag-backup-btn">Cadangkan Playlist</button>
+        </div>
+      `;
+      advancedSection.insertBefore(diagCard, advancedSection.firstChild);
+
+      const setDiag = (id, status, text) => {
+        const dot = diagCard.querySelector(`#diag-dot-${id}`);
+        const val = diagCard.querySelector(`#diag-val-${id}`);
+        if (dot) { dot.classList.remove('ok', 'warn', 'err'); if (status) dot.classList.add(status); }
+        if (val) val.textContent = text;
+      };
+
+      const runDiagnostics = async () => {
+        try {
+          const tok = (window.electronAPI && window.electronAPI.serverToken) || '';
+          const headers = tok ? { 'x-riff-token': tok } : {};
+          const r = await fetch(await apiUrl('/api/system/diagnostics'), { headers });
+          const d = await r.json();
+          if (d && d.ok) {
+            setDiag('server', 'ok', `Aktif · Port ${d.serverPort}`);
+            setDiag('connect', d.connect.enabled ? 'ok' : 'warn', d.connect.enabled ? `Port ${d.connect.port} · ${d.connect.clients} HP` : 'Nonaktif');
+            setDiag('ytdlp', d.ytdlp.installed ? 'ok' : 'err', d.ytdlp.installed ? (d.ytdlp.version || 'Terpasang') : 'Belum terpasang');
+            setDiag('ffmpeg', d.ffmpeg.installed ? 'ok' : 'warn', d.ffmpeg.installed ? 'Siap' : 'Opsional');
+            const mb = (Number(d.cache.totalBytes || 0) / (1024 * 1024)).toFixed(1);
+            setDiag('cache', 'ok', `${d.cache.count || 0} lagu · ${mb} MB`);
+          }
+        } catch (_) {
+          setDiag('server', 'err', 'Tidak merespons');
+        }
+        try {
+          if (window.electronAPI && typeof window.electronAPI.listStorageBackups === 'function') {
+            const b = await window.electronAPI.listStorageBackups();
+            const n = b && Array.isArray(b.backups) ? b.backups.length : 0;
+            setDiag('backup', n > 0 ? 'ok' : 'warn', n > 0 ? `${n} versi tersimpan` : 'Belum ada (auto 30m)');
+          } else {
+            setDiag('backup', 'warn', 'Mode web');
+          }
+        } catch (_) {}
+      };
+      bentoState.refreshDiagnostics = runDiagnostics;
+
+      diagCard.querySelector('#ness-diag-refresh-btn').addEventListener('click', () => {
+        runDiagnostics().then(() => showBentoToast('Diagnostik diperbarui'));
+      });
+      const ytBtn = diagCard.querySelector('#ness-diag-ytdlp-btn');
+      ytBtn.addEventListener('click', async () => {
+        ytBtn.disabled = true;
+        ytBtn.textContent = 'Mengunduh yt-dlp...';
+        try {
+          const tok = (window.electronAPI && window.electronAPI.serverToken) || '';
+          const r = await fetch(await apiUrl('/api/system/update-ytdlp'), {
+            method: 'POST',
+            headers: tok ? { 'x-riff-token': tok } : {}
+          });
+          const d = await r.json();
+          if (d && d.ok) {
+            showBentoToast(`yt-dlp diperbarui ke ${d.version || 'versi terbaru'}`);
+            await runDiagnostics();
+          } else {
+            showBentoToast(`Gagal update yt-dlp: ${(d && d.error) || 'error'}`);
+          }
+        } catch (_) {
+          showBentoToast('Gagal menghubungi server update yt-dlp');
+        } finally {
+          ytBtn.disabled = false;
+          ytBtn.textContent = 'Update yt-dlp';
+        }
+      });
+      const bkBtn = diagCard.querySelector('#ness-diag-backup-btn');
+      bkBtn.addEventListener('click', async () => {
+        if (!window.electronAPI || typeof window.electronAPI.createStorageBackup !== 'function') {
+          showBentoToast('Fitur backup otomatis hanya aktif di aplikasi Desktop');
+          return;
+        }
+        bkBtn.disabled = true;
+        try {
+          const res = await window.electronAPI.createStorageBackup();
+          showBentoToast(res && res.ok ? 'Cadangan playlist tersimpan aman' : (res?.error || 'Gagal mencadangkan'));
+          await runDiagnostics();
+        } finally {
+          bkBtn.disabled = false;
+        }
+      });
+    }
+
     // Ensure nav buttons inside #settings-nav switch categories reliably even before/after native ui.js init
     nativeSettings.querySelectorAll('.settings-nav-btn[data-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cat = btn.getAttribute('data-cat') || 'interface';
         activateNativeSettingsCategory(cat);
+        if (cat === 'advanced' && typeof bentoState.refreshDiagnostics === 'function') {
+          bentoState.refreshDiagnostics();
+        }
       });
     });
 
@@ -2286,6 +2419,9 @@
     }
     if (bentoState.settingsTab === 'integrations' && typeof window.syncDiscordRpcUI === 'function') {
       try { window.syncDiscordRpcUI(); } catch (_) {}
+    }
+    if (bentoState.settingsTab === 'advanced' && typeof bentoState.refreshDiagnostics === 'function') {
+      try { bentoState.refreshDiagnostics(); } catch (_) {}
     }
     if (!nativeSettings._nessBrandSanitized) {
       sanitizeBrandText(nativeSettings);
@@ -5419,23 +5555,29 @@
       }
       const nativeSlider = document.getElementById('volume-slider');
       if (nativeSlider) nativeSlider.value = String(vol);
+      const extMuted = Boolean(window.audioEngine && typeof window.audioEngine.isExternalOutputMuted === 'function' && window.audioEngine.isExternalOutputMuted());
       if (window.audioEngine && typeof window.audioEngine.setVolume === 'function') {
         try { window.audioEngine.setVolume(vol, isMuted); } catch (_) {}
       }
       const audio = getAudioEl();
       if (audio) {
-        const mappedVol = isMuted ? 0 : (vol >= 0.99 ? 1.0 : Math.pow(vol, 1.35));
+        const mappedVol = (isMuted || extMuted) ? 0 : (vol >= 0.99 ? 1.0 : Math.pow(vol, 1.35));
         audio.volume = mappedVol;
-        audio.muted = (window.audioEngine && window.audioEngine.graphInitialized) ? false : isMuted;
+        audio.muted = extMuted ? true : ((window.audioEngine && window.audioEngine.graphInitialized) ? false : isMuted);
       }
       if (dom['bottom-btn-mute']) {
         dom['bottom-btn-mute'].innerHTML = isMuted ? ICONS.volumeMute : ICONS.volume;
+      }
+      // Forward Desktop volume/mute changes to active Smart TV Cast session cleanly
+      if (window.NessDevices && typeof window.NessDevices.forwardVolumeToCast === 'function') {
+        window.NessDevices.forwardVolumeToCast(isMuted ? 0 : vol);
       }
     };
 
     const ensureFullAudioGain = () => {
       const audio = getAudioEl();
       const eng = window.audioEngine;
+      const extMuted = Boolean(eng && typeof eng.isExternalOutputMuted === 'function' && eng.isExternalOutputMuted());
       const savedVolRaw = parseFloat(localStorage.getItem('riff_volume'));
       const sliderVal = dom['bottom-volume-slider'] ? Number(dom['bottom-volume-slider'].value) : NaN;
       const targetVol = Number.isFinite(sliderVal)
@@ -5443,10 +5585,10 @@
         : (Number.isFinite(savedVolRaw) ? savedVolRaw : 1.0);
       const isMuted = Boolean(window.state && window.state.isMuted) || targetVol <= 0.001;
       if (eng) {
-        if (eng.ctx && eng.ctx.state === 'suspended') {
+        if (eng.ctx && eng.ctx.state === 'suspended' && !extMuted) {
           try { eng.ctx.resume().catch(() => {}); } catch (_) {}
         }
-        if (eng.fadeGain && eng.ctx && !isMuted) {
+        if (eng.fadeGain && eng.ctx && !isMuted && !extMuted) {
           try {
             if (eng.fadeGain.gain.value < 0.98) {
               eng.fadeGain.gain.cancelScheduledValues(eng.ctx.currentTime);
@@ -5466,8 +5608,12 @@
           try { eng.setVolume(targetVol, isMuted); } catch (_) {}
         }
       }
-      if (audio && !isMuted && targetVol >= 0.99 && audio.volume < 0.99) {
-        audio.volume = 1.0;
+      if (audio) {
+        if (extMuted) {
+          audio.muted = true;
+        } else if (!isMuted && targetVol >= 0.99 && audio.volume < 0.99) {
+          audio.volume = 1.0;
+        }
       }
     };
     bentoState.ensureFullAudioGain = ensureFullAudioGain;

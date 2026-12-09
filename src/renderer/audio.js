@@ -67,7 +67,17 @@
         eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
       };
       this.isMuted = false;
+      this._externalOutputMuted = false;
       this.volume = 0.85;
+    }
+
+    setExternalOutputMuted(muted) {
+      this._externalOutputMuted = Boolean(muted);
+      this._applyMasterVolume();
+    }
+
+    isExternalOutputMuted() {
+      return Boolean(this._externalOutputMuted);
     }
 
 
@@ -756,8 +766,9 @@
 
     _applyMasterVolume() {
       const normalizeOn = (typeof localStorage !== 'undefined' && localStorage.getItem('riff_audio_normalize') === '1');
+      const effectiveMuted = Boolean(this.isMuted || this._externalOutputMuted);
       if (this.graphInitialized) this._updateOutputStage();
-      if (this.fadeGain && this.ctx && !this.isMuted) {
+      if (this.fadeGain && this.ctx && !effectiveMuted) {
         try {
           if (this.fadeGain.gain.value < 0.98) {
             this.fadeGain.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -773,18 +784,21 @@
           }
         } catch (_) {}
       }
-      const raw = this.isMuted ? 0 : Math.max(0, Math.min(1, Number.isFinite(this.volume) ? this.volume : 1.0));
+      const raw = effectiveMuted ? 0 : Math.max(0, Math.min(1, Number.isFinite(this.volume) ? this.volume : 1.0));
       // Gentle perceptual curve that guarantees true 1.0 full loudness at max slider (never crushed by raw*raw)
       const vol = raw <= 0 ? 0 : (raw >= 0.99 ? 1.0 : Math.pow(raw, 1.35));
       this.appliedElementVolume = vol;
       if (this._attachedElement) {
         try {
           this._attachedElement.volume = vol;
-          this._attachedElement.muted = this.graphInitialized ? false : !!this.isMuted;
+          // When routed to an external device (Smart TV Cast or Phone Audio), ALWAYS mute the local element too.
+          this._attachedElement.muted = this._externalOutputMuted
+            ? true
+            : (this.graphInitialized ? false : !!this.isMuted);
         } catch (_) {}
       }
       if (this.masterGain) {
-        this.masterGain.gain.value = this.isMuted ? 0 : (Number.isFinite(this.audioSettings.volume) ? this.audioSettings.volume : 1.0);
+        this.masterGain.gain.value = effectiveMuted ? 0 : (Number.isFinite(this.audioSettings.volume) ? this.audioSettings.volume : 1.0);
       }
     }
 
@@ -809,8 +823,12 @@
     fadeIn(durationSec = 0.35) {
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        if (this._externalOutputMuted || this.isMuted) {
+          this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+          return;
+        }
         this.masterGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
-        const targetVol = (this.isMuted ? 0 : 1) * (this.audioSettings.volume || 1.0);
+        const targetVol = this.audioSettings.volume || 1.0;
         this.masterGain.gain.exponentialRampToValueAtTime(
           Math.max(0.001, targetVol), this.ctx.currentTime + durationSec
         );

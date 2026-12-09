@@ -227,7 +227,8 @@ function createConnectHub(deps = {}) {
     getServerToken = () => '',
     castManager = null,
     remoteHtmlPath = path.join(__dirname, '..', 'renderer', 'remote.html'),
-    appVersion = '1.1.0',
+    tvHtmlPath = path.join(__dirname, '..', 'renderer', 'tv.html'),
+    appVersion = '1.2.0',
     logger = null
   } = deps;
 
@@ -249,15 +250,24 @@ function createConnectHub(deps = {}) {
 
   let rev = 1;
   let leaseEpoch = 1;
+  let streamRev = 0;
   let lastLyricsKey = '';
   let lastQueueSig = '';
+  let audioOwnerClientId = null;
+  let audioOwnerClientName = '';
+  let currentDesktopStreamUrl = '';
+  let desktopPlaylists = [];
 
   const playbackState = {
     rev: 1,
     leaseEpoch: 1,
+    streamRev: 0,
     desktopId,
     desktopName,
     activeTarget: 'desktop',
+    audioOwnerClientId: null,
+    audioOwnerClientName: '',
+    hasAudioStream: false,
     castDevice: null,
     track: null,
     isPlaying: false,
@@ -282,6 +292,17 @@ function createConnectHub(deps = {}) {
     queueIndex: 0
   };
 
+  function hasLiveClient(clientId) {
+    if (!clientId) return false;
+    for (const meta of wsClients.values()) {
+      if (meta.clientId === clientId && !meta.socket.destroyed) return true;
+    }
+    for (const sess of sessions.values()) {
+      if (sess.id === clientId && (Date.now() - sess.lastSeenAt) < 120000) return true;
+    }
+    return false;
+  }
+
   function getConnectedClientSummary() {
     const out = [];
     const seen = new Set();
@@ -291,7 +312,8 @@ function createConnectHub(deps = {}) {
       out.push({
         id: meta.clientId,
         name: meta.name,
-        connectedAt: meta.connectedAt
+        connectedAt: meta.connectedAt,
+        isAudioOwner: Boolean(audioOwnerClientId && audioOwnerClientId === meta.clientId)
       });
     }
     return out;
@@ -306,11 +328,25 @@ function createConnectHub(deps = {}) {
           protocol: castSt.activeCast.protocol
         }
       : null;
+    let activeTarget = 'desktop';
+    if (activeCastDev) {
+      activeTarget = 'cast';
+    } else if (audioOwnerClientId && hasLiveClient(audioOwnerClientId)) {
+      activeTarget = 'phone';
+    } else if (audioOwnerClientId) {
+      audioOwnerClientId = null;
+      audioOwnerClientName = '';
+    }
     return {
       ...playbackState,
-      activeTarget: activeCastDev ? 'cast' : 'desktop',
+      activeTarget,
+      audioOwnerClientId: activeTarget === 'phone' ? audioOwnerClientId : null,
+      audioOwnerClientName: activeTarget === 'phone' ? audioOwnerClientName : '',
+      hasAudioStream: Boolean(currentDesktopStreamUrl),
+      streamRev,
       castDevice: activeCastDev,
-      connectedClients: getConnectedClientSummary()
+      connectedClients: getConnectedClientSummary(),
+      playlistCount: desktopPlaylists.length
     };
   }
 
@@ -336,11 +372,61 @@ function createConnectHub(deps = {}) {
     }
   }
 
+  if (castManager && typeof castManager.setStatusListener === 'function') {
+    castManager.setStatusListener((evt) => {
+      if (!evt || typeof evt !== 'object') return;
+      if (evt.type === 'castStatus') {
+        if (evt.state === 'playing') playbackState.isPlaying = true;
+        else if (evt.state === 'paused') playbackState.isPlaying = false;
+        if (Number.isFinite(Number(evt.currentTime))) {
+          playbackState.positionMs = Math.max(0, Math.round(Number(evt.currentTime) * 1000));
+        }
+        rev += 1;
+        playbackState.rev = rev;
+        playbackState.updatedAtMs = Date.now();
+        broadcastToRemotes('STATE_PATCH', buildLightPatch());
+        emitCommandToDesktop({
+          type: 'castStatus',
+          state: evt.state,
+          currentTime: evt.currentTime,
+          activeCast: evt.activeCast || null
+        });
+      } else if (evt.type === 'castEnded') {
+        emitCommandToDesktop({ type: 'castEnded' });
+      } else if (evt.type === 'castDisconnected') {
+        leaseEpoch += 1;
+        playbackState.leaseEpoch = leaseEpoch;
+        emitCommandToDesktop({ type: 'castChanged', activeCast: null });
+        broadcastToRemotes('STATE_PATCH', buildLightPatch());
+      }
+    });
+  }
+
   function removeClient(client, broadcastChange = true) {
     if (!wsClients.delete(client)) return;
     try { if (!client.socket.destroyed) client.socket.destroy(); } catch (_) {}
+    let releasedAudio = false;
+    if (audioOwnerClientId && client.clientId === audioOwnerClientId) {
+      let stillConnected = false;
+      for (const other of wsClients.values()) {
+        if (other.clientId === audioOwnerClientId && !other.socket.destroyed) {
+          stillConnected = true;
+          break;
+        }
+      }
+      if (!stillConnected) {
+        audioOwnerClientId = null;
+        audioOwnerClientName = '';
+        leaseEpoch += 1;
+        playbackState.leaseEpoch = leaseEpoch;
+        releasedAudio = true;
+      }
+    }
     if (broadcastChange) {
       emitCommandToDesktop({ type: 'clientsChanged', clients: getConnectedClientSummary() });
+      if (releasedAudio) {
+        emitCommandToDesktop({ type: 'outputTargetChanged', target: 'desktop' });
+      }
       broadcastToRemotes('STATE_PATCH', buildLightPatch());
     }
   }
@@ -445,6 +531,37 @@ function createConnectHub(deps = {}) {
       }
     }
 
+    if (typeof patch.streamUrl === 'string') {
+      const nextStream = patch.streamUrl.trim();
+      if (nextStream !== currentDesktopStreamUrl) {
+        currentDesktopStreamUrl = nextStream;
+        streamRev += 1;
+        playbackState.streamRev = streamRev;
+        playbackState.hasAudioStream = Boolean(currentDesktopStreamUrl);
+        sendFull = true;
+      }
+    }
+    if (Array.isArray(patch.playlists)) {
+      desktopPlaylists = patch.playlists.slice(0, 60).map((pl, idx) => {
+        const tracks = Array.isArray(pl.tracks)
+          ? pl.tracks.slice(0, 400).map((t) => toCanonicalTrack(t)).filter(Boolean)
+          : [];
+        return {
+          id: String(pl.id || `pl_${idx}`),
+          name: String(pl.name || 'Playlist').slice(0, 80),
+          cover: String(pl.cover || (tracks[0] && tracks[0].thumbnail) || ''),
+          trackCount: tracks.length,
+          tracks
+        };
+      });
+    }
+    if (patch.activeOutput === 'desktop' && audioOwnerClientId) {
+      audioOwnerClientId = null;
+      audioOwnerClientName = '';
+      leaseEpoch += 1;
+      playbackState.leaseEpoch = leaseEpoch;
+    }
+
     rev += 1;
     playbackState.rev = rev;
     playbackState.updatedAtMs = Date.now();
@@ -542,12 +659,25 @@ function createConnectHub(deps = {}) {
   function unpairSession(token) {
     const t = String(token || '').trim();
     if (!t) return false;
+    const sess = sessions.get(t);
     const deleted = sessions.delete(t);
+    let releasedAudio = false;
+    if (sess && audioOwnerClientId && sess.id === audioOwnerClientId) {
+      audioOwnerClientId = null;
+      audioOwnerClientName = '';
+      leaseEpoch += 1;
+      playbackState.leaseEpoch = leaseEpoch;
+      releasedAudio = true;
+    }
     for (const client of Array.from(wsClients.keys())) {
       if (client.sessionToken === t) {
         try { client.socket.write(encodeWsClose(4001, 'Session revoked')); } catch (_) {}
         removeClient(client, true);
       }
+    }
+    if (releasedAudio) {
+      emitCommandToDesktop({ type: 'outputTargetChanged', target: 'desktop' });
+      broadcastToRemotes('STATE_PATCH', buildLightPatch());
     }
     return deleted;
   }
@@ -556,6 +686,9 @@ function createConnectHub(deps = {}) {
     pairToken = crypto.randomBytes(12).toString('hex');
     pairPin = String(crypto.randomInt(100000, 1000000));
     sessions.clear();
+    const hadPhoneAudio = Boolean(audioOwnerClientId);
+    audioOwnerClientId = null;
+    audioOwnerClientName = '';
     for (const client of Array.from(wsClients.keys())) {
       try { client.socket.write(encodeWsClose(4001, 'Pairing reset')); } catch (_) {}
       removeClient(client, false);
@@ -563,6 +696,7 @@ function createConnectHub(deps = {}) {
     leaseEpoch += 1;
     playbackState.leaseEpoch = leaseEpoch;
     emitCommandToDesktop({ type: 'clientsChanged', clients: [] });
+    if (hadPhoneAudio) emitCommandToDesktop({ type: 'outputTargetChanged', target: 'desktop' });
     return getInfo();
   }
 
@@ -581,21 +715,80 @@ function createConnectHub(deps = {}) {
       return { ok: true, devices: Array.isArray(res.devices) ? res.devices : [], activeCast: castSt?.activeCast || null };
     }
 
+    if (action === 'setOutputTarget') {
+      const target = String(cmd.target || 'desktop').trim().toLowerCase();
+      if (target === 'desktop') {
+        if (castActive && castManager) {
+          await castManager.controlCast({ action: 'stop' }).catch(() => {});
+        }
+        audioOwnerClientId = null;
+        audioOwnerClientName = '';
+        leaseEpoch += 1;
+        playbackState.leaseEpoch = leaseEpoch;
+        emitCommandToDesktop({ type: 'outputTargetChanged', target: 'desktop' });
+        broadcastToRemotes('STATE_SNAPSHOT', buildFullSnapshot());
+        return { ok: true, activeTarget: 'desktop', leaseEpoch };
+      }
+      if (target === 'phone') {
+        if (!session || !session.id) {
+          return { ok: false, error: 'Sesi HP tidak ditemukan' };
+        }
+        if (castActive && castManager) {
+          await castManager.controlCast({ action: 'stop' }).catch(() => {});
+        }
+        audioOwnerClientId = session.id;
+        audioOwnerClientName = session.name || 'HP Remote';
+        leaseEpoch += 1;
+        playbackState.leaseEpoch = leaseEpoch;
+        emitCommandToDesktop({
+          type: 'outputTargetChanged',
+          target: 'phone',
+          clientId: audioOwnerClientId,
+          clientName: audioOwnerClientName
+        });
+        broadcastToRemotes('STATE_SNAPSHOT', buildFullSnapshot());
+        return { ok: true, activeTarget: 'phone', audioOwnerClientId, leaseEpoch };
+      }
+      if (target === 'cast' && cmd.deviceId && castManager) {
+        audioOwnerClientId = null;
+        audioOwnerClientName = '';
+        leaseEpoch += 1;
+        playbackState.leaseEpoch = leaseEpoch;
+        emitCommandToDesktop({ type: 'outputTargetChanged', target: 'cast', deviceId: String(cmd.deviceId) });
+        emitCommandToDesktop({
+          type: 'castConnect',
+          deviceId: String(cmd.deviceId),
+          fromClient: session ? session.name : 'Remote'
+        });
+        broadcastToRemotes('STATE_PATCH', buildLightPatch());
+        return { ok: true, activeTarget: 'cast', forwarded: true, leaseEpoch };
+      }
+      return { ok: false, error: 'Target perangkat tidak valid' };
+    }
+
     if (action === 'castStop' && castManager) {
       const out = await castManager.controlCast({ action: 'stop' }).catch((e) => ({ ok: false, error: e.message }));
+      audioOwnerClientId = null;
+      audioOwnerClientName = '';
       leaseEpoch += 1;
       playbackState.leaseEpoch = leaseEpoch;
       emitCommandToDesktop({ type: 'castChanged', activeCast: null });
+      emitCommandToDesktop({ type: 'outputTargetChanged', target: 'desktop' });
       broadcastToRemotes('STATE_PATCH', buildLightPatch());
       return out;
     }
 
     if (action === 'castConnect' && castManager && cmd.deviceId) {
+      audioOwnerClientId = null;
+      audioOwnerClientName = '';
+      leaseEpoch += 1;
+      playbackState.leaseEpoch = leaseEpoch;
       emitCommandToDesktop({
         type: 'castConnect',
         deviceId: String(cmd.deviceId),
         fromClient: session ? session.name : 'Remote'
       });
+      broadcastToRemotes('STATE_PATCH', buildLightPatch());
       return { ok: true, forwarded: true };
     }
 
@@ -639,7 +832,7 @@ function createConnectHub(deps = {}) {
 
     const allowedDesktopActions = new Set([
       'play', 'pause', 'toggle', 'next', 'prev', 'seek', 'volume', 'mute',
-      'shuffle', 'repeat', 'like', 'playTrack', 'enqueue', 'playQueueIndex'
+      'shuffle', 'repeat', 'like', 'playTrack', 'enqueue', 'playQueueIndex', 'playPlaylistTrack'
     ]);
     if (!allowedDesktopActions.has(action)) {
       return { ok: false, error: `Unsupported action: ${action}` };
@@ -945,7 +1138,13 @@ function createConnectHub(deps = {}) {
     let fragOpcode = 0;
     let cmdChain = Promise.resolve();
 
-    sendWsJson(client, { type: 'STATE_SNAPSHOT', payload: buildFullSnapshot(), serverNowMs: Date.now() });
+    sendWsJson(client, {
+      type: 'STATE_SNAPSHOT',
+      selfClientId: client.clientId,
+      selfClientName: client.name,
+      payload: buildFullSnapshot(),
+      serverNowMs: Date.now()
+    });
 
     const processRxBuffer = () => {
       const parsedFrames = parseWsFrames(rxBuf, { requireMask: true });
@@ -1005,7 +1204,13 @@ function createConnectHub(deps = {}) {
           if (msg.type === 'PING') {
             sendWsJson(client, { type: 'PONG', serverNowMs: Date.now() });
           } else if (msg.type === 'REQUEST_SNAPSHOT') {
-            sendWsJson(client, { type: 'STATE_SNAPSHOT', payload: buildFullSnapshot(), serverNowMs: Date.now() });
+            sendWsJson(client, {
+      type: 'STATE_SNAPSHOT',
+      selfClientId: client.clientId,
+      selfClientName: client.name,
+      payload: buildFullSnapshot(),
+      serverNowMs: Date.now()
+    });
           } else if (msg.type === 'CMD') {
             cmdChain = cmdChain
               .then(() => executeRemoteCommand(msg.payload || msg, session))
@@ -1061,6 +1266,17 @@ function createConnectHub(deps = {}) {
       } catch (_) {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
         return res.end('Remote UI unavailable');
+      }
+    }
+
+    if (pathname === '/tv' && req.method === 'GET') {
+      try {
+        const html = fs.readFileSync(tvHtmlPath, 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(html);
+      } catch (_) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        return res.end('TV Display UI unavailable');
       }
     }
 
@@ -1138,7 +1354,13 @@ function createConnectHub(deps = {}) {
 
     if (pathname === '/connect/state' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ ok: true, state: buildFullSnapshot(), serverNowMs: Date.now() }));
+      return res.end(JSON.stringify({
+        ok: true,
+        selfClientId: session.id,
+        selfClientName: session.name,
+        state: buildFullSnapshot(),
+        serverNowMs: Date.now()
+      }));
     }
 
     if (pathname === '/connect/command' && req.method === 'POST') {
@@ -1163,6 +1385,82 @@ function createConnectHub(deps = {}) {
       const out = await proxyInternalSearch(q, platform, 15);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify(out));
+    }
+
+    if (pathname === '/connect/playlists' && req.method === 'GET') {
+      const summaries = desktopPlaylists.map((pl) => ({
+        id: pl.id,
+        name: pl.name,
+        cover: pl.cover,
+        trackCount: pl.trackCount
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, playlists: summaries }));
+    }
+
+    if (pathname.startsWith('/connect/playlists/') && req.method === 'GET') {
+      const plId = decodeURIComponent(pathname.slice('/connect/playlists/'.length));
+      const found = desktopPlaylists.find((pl) => pl.id === plId);
+      if (!found) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Playlist tidak ditemukan' }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, playlist: found }));
+    }
+
+    if (pathname === '/connect/audio-stream' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!currentDesktopStreamUrl || !/^https?:\/\//i.test(currentDesktopStreamUrl)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Belum ada stream audio aktif' }));
+      }
+      let upParsed;
+      try {
+        upParsed = new URL(currentDesktopStreamUrl);
+      } catch (_) {
+        res.writeHead(400);
+        return res.end();
+      }
+      const isInternalLocal = (upParsed.hostname === '127.0.0.1' || upParsed.hostname === 'localhost') &&
+        Number(upParsed.port) === Number(getInternalPort()) &&
+        (upParsed.pathname.startsWith('/api/audio-proxy') || upParsed.pathname.startsWith('/api/local-track'));
+      if (!isInternalLocal && upParsed.protocol !== 'https:') {
+        res.writeHead(403);
+        return res.end();
+      }
+      const mod = upParsed.protocol === 'https:' ? https : http;
+      const upHeaders = { 'User-Agent': 'Mozilla/5.0 NESS-Connect/1.2' };
+      if (req.headers.range) upHeaders.Range = req.headers.range;
+      if (isInternalLocal && getServerToken()) {
+        upHeaders['x-riff-token'] = getServerToken();
+      }
+      const upReq = mod.request(currentDesktopStreamUrl, { method: req.method, headers: upHeaders, timeout: 15000 }, (upRes) => {
+        const outHeaders = {
+          'Content-Type': upRes.headers['content-type'] || 'audio/webm',
+          'Accept-Ranges': upRes.headers['accept-ranges'] || 'bytes',
+          'Cache-Control': 'no-store'
+        };
+        if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
+        if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
+        res.writeHead(upRes.statusCode || 200, outHeaders);
+        if (req.method === 'HEAD') {
+          upRes.resume();
+          return res.end();
+        }
+        upRes.pipe(res);
+      });
+      upReq.on('timeout', () => {
+        upReq.destroy();
+        if (!res.headersSent) res.writeHead(504);
+        if (!res.writableEnded) res.end();
+      });
+      upReq.on('error', () => {
+        if (!res.headersSent) res.writeHead(502);
+        if (!res.writableEnded) res.end();
+      });
+      res.on('close', () => { try { upReq.destroy(); } catch (_) {} });
+      upReq.end();
+      return;
     }
 
     res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -1297,6 +1595,9 @@ function createConnectHub(deps = {}) {
     const lanIp = getPreferredLanIp();
     const baseUrl = hubPort ? `http://${lanIp}:${hubPort}/remote` : '';
     const pairUrl = baseUrl ? `${baseUrl}?pair=${pairToken}` : '';
+    const tvUrl = hubPort ? `http://${lanIp}:${hubPort}/tv` : '';
+    const tvPairUrl = tvUrl ? `${tvUrl}?pair=${pairToken}` : '';
+    const snap = buildFullSnapshot();
     return {
       ok: true,
       enabled: Boolean(enabled && hubServer && hubServer.listening),
@@ -1308,6 +1609,11 @@ function createConnectHub(deps = {}) {
       pairToken,
       remoteUrl: baseUrl,
       pairUrl,
+      tvUrl,
+      tvPairUrl,
+      activeTarget: snap.activeTarget,
+      audioOwnerClientId: snap.audioOwnerClientId,
+      audioOwnerClientName: snap.audioOwnerClientName,
       clients: getConnectedClientSummary(),
       rev,
       leaseEpoch

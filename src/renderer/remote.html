@@ -132,6 +132,67 @@
       border-color: rgba(52, 211, 153, 0.45);
       color: #D1FAE5;
     }
+    .device-pill.is-phone {
+      border-color: rgba(96, 165, 250, 0.55);
+      color: #DBEAFE;
+    }
+    .seg-toggle {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .seg-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .pl-back-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sheet-hint {
+      margin: -6px 0 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .device-row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .device-row-ic {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text);
+    }
+    .device-row.active .device-row-ic {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--green);
+    }
     .device-pill span {
       overflow: hidden;
       text-overflow: ellipsis;
@@ -835,14 +896,20 @@
         <button type="button" class="return-live-btn" id="remote-return-live">Kembali ke Live</button>
       </section>
 
-      <!-- TAB 3: QUEUE -->
-      <section class="view-pane" id="pane-queue" aria-label="Antrean">
+      <!-- TAB 3: QUEUE & PLAYLISTS -->
+      <section class="view-pane" id="pane-queue" aria-label="Antrean dan Playlist">
         <div class="pane-head">
-          <h2 class="pane-title">Antrean</h2>
+          <div class="seg-toggle" role="tablist" aria-label="Antrean atau Playlist">
+            <button type="button" class="seg-btn active" data-qmode="queue" role="tab" aria-selected="true">Antrean</button>
+            <button type="button" class="seg-btn" data-qmode="playlists" role="tab" aria-selected="false">Playlist PC</button>
+          </div>
           <span class="pane-sub" id="queue-count-label">0 lagu</span>
         </div>
         <div class="track-list" id="queue-list">
           <div class="empty-state">Antrean masih kosong.</div>
+        </div>
+        <div class="track-list" id="playlists-list" style="display:none;">
+          <div class="empty-state">Memuat playlist dari NESS Desktop...</div>
         </div>
       </section>
 
@@ -894,6 +961,7 @@
         <h3 class="sheet-title">Perangkat Pemutar</h3>
         <button type="button" class="sheet-action" id="btn-scan-tv">Pindai TV</button>
       </div>
+      <p class="sheet-hint">Eksklusif: hanya 1 perangkat yang mengeluarkan suara pada satu waktu.</p>
       <div id="device-sheet-list"></div>
       <div class="sheet-footer">
         <button type="button" class="sheet-action" id="btn-unpair">Putuskan Sesi</button>
@@ -902,6 +970,7 @@
     </div>
   </div>
 
+  <audio id="remote-audio" preload="auto" playsinline style="display:none;"></audio>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -914,10 +983,14 @@
       const $ = (id) => document.getElementById(id);
       const state = {
         token: localStorage.getItem(TOKEN_KEY) || '',
+        selfClientId: '',
         ws: null,
         connected: false,
         reconnectMs: 1000,
         activeTab: 'player',
+        queueMode: 'queue', // 'queue' | 'playlists'
+        playlists: [],
+        openPlaylist: null,
         searchPlat: 'ytmusic',
         snap: null,
         syncedAtLocalMs: Date.now(),
@@ -926,10 +999,71 @@
         lastArtUrl: '',
         lastLyricsKey: '',
         lastQueueSig: '',
+        lastPhoneStreamRev: -1,
         activeLyricIdx: -1,
         userScrollUntil: 0,
         discoveredTvs: []
       };
+
+      const remoteAudio = $('remote-audio');
+
+      function stopLocalPhoneAudio() {
+        if (!remoteAudio) return;
+        try {
+          if (!remoteAudio.paused) remoteAudio.pause();
+          if (remoteAudio.getAttribute('src')) {
+            remoteAudio.removeAttribute('src');
+            remoteAudio.load();
+          }
+        } catch (_) {}
+        state.lastPhoneStreamRev = -1;
+      }
+
+      function syncPhoneAudioPlayback() {
+        const s = state.snap;
+        if (!remoteAudio || !s || !state.token) return;
+        const isThisPhoneOwner = Boolean(
+          s.activeTarget === 'phone' &&
+          state.selfClientId &&
+          s.audioOwnerClientId === state.selfClientId
+        );
+        if (!isThisPhoneOwner) {
+          stopLocalPhoneAudio();
+          return;
+        }
+        const vol = Math.max(0, Math.min(1, Number(s.volume)));
+        remoteAudio.volume = s.muted ? 0 : (Number.isFinite(vol) ? vol : 0.85);
+        remoteAudio.muted = Boolean(s.muted);
+
+        if (!s.hasAudioStream) return;
+        const sRev = Number(s.streamRev) || 0;
+        const streamUrl = `/connect/audio-stream?token=${encodeURIComponent(state.token)}&srev=${sRev}`;
+        const targetSec = getLivePositionMs() / 1000;
+
+        if (state.lastPhoneStreamRev !== sRev || !remoteAudio.getAttribute('src')) {
+          state.lastPhoneStreamRev = sRev;
+          remoteAudio.src = streamUrl;
+          const seekOnReady = () => {
+            if (targetSec > 1.0 && Number.isFinite(remoteAudio.duration) && targetSec < remoteAudio.duration - 1) {
+              try { remoteAudio.currentTime = targetSec; } catch (_) {}
+            }
+            if (s.isPlaying) remoteAudio.play().catch(() => {});
+          };
+          remoteAudio.addEventListener('loadedmetadata', seekOnReady, { once: true });
+          remoteAudio.load();
+          if (s.isPlaying) remoteAudio.play().catch(() => {});
+          return;
+        }
+
+        if (s.isPlaying && remoteAudio.paused) {
+          remoteAudio.play().catch(() => {});
+        } else if (!s.isPlaying && !remoteAudio.paused) {
+          remoteAudio.pause();
+        }
+        if (Number.isFinite(remoteAudio.currentTime) && Math.abs(remoteAudio.currentTime - targetSec) > 2.2) {
+          try { remoteAudio.currentTime = Math.max(0, targetSec); } catch (_) {}
+        }
+      }
 
       let toastTimer = 0;
       let lyrHideTimer = 0;
@@ -1027,9 +1161,20 @@
         $('track-artist').textContent = (t && t.artist) || 'Putar lagu dari NESS Desktop atau tab Cari';
 
         const isCast = s.activeTarget === 'cast' && s.castDevice;
-        const devLabel = isCast ? `TV: ${s.castDevice.name}` : (s.desktopName || 'NESS Desktop');
+        const isPhoneOwner = Boolean(s.activeTarget === 'phone' && state.selfClientId && s.audioOwnerClientId === state.selfClientId);
+        const isOtherPhone = Boolean(s.activeTarget === 'phone' && !isPhoneOwner);
+        const devLabel = isCast
+          ? `TV: ${s.castDevice.name}`
+          : (isPhoneOwner
+            ? 'HP Ini (Audio Aktif)'
+            : (isOtherPhone
+              ? `HP: ${s.audioOwnerClientName || 'Remote'}`
+              : (s.desktopName || 'NESS Desktop')));
         $('active-device-label').textContent = devLabel;
         $('btn-open-devices').classList.toggle('is-cast', Boolean(isCast));
+        $('btn-open-devices').classList.toggle('is-phone', Boolean(isPhoneOwner || isOtherPhone));
+
+        syncPhoneAudioPlayback();
 
         $('art-frame').classList.toggle('is-playing', Boolean(s.isPlaying));
         $('play-icon').innerHTML = s.isPlaying ? PAUSE_SVG : PLAY_SVG;
@@ -1215,8 +1360,10 @@
 
       function handleUnauthorized() {
         clearTimeout(reconnectTimer);
+        stopLocalPhoneAudio();
         localStorage.removeItem(TOKEN_KEY);
         state.token = '';
+        state.selfClientId = '';
         state.lastArtUrl = '';
         state.lastQueueSig = '';
         const oldWs = state.ws;
@@ -1256,6 +1403,7 @@
           if (state.ws !== ws) return;
           let msg;
           try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (msg.selfClientId) state.selfClientId = msg.selfClientId;
           if (msg.type === 'STATE_SNAPSHOT') applyState(msg.payload, true);
           else if (msg.type === 'STATE_PATCH') applyState(msg.payload, false);
         });
@@ -1297,6 +1445,7 @@
           throw new Error(data.error || 'Gagal menghubungkan');
         }
         state.token = data.sessionToken;
+        if (data.clientId) state.selfClientId = data.clientId;
         localStorage.setItem(TOKEN_KEY, state.token);
         $('pair-screen').classList.add('hidden');
         $('pair-error').textContent = '';
@@ -1468,68 +1617,256 @@
         }
       });
 
-      // Device Switcher Bottom Sheet
+      // Queue <-> Desktop Playlists Switcher
+      async function loadRemotePlaylists() {
+        const host = $('playlists-list');
+        if (!host || !state.token) return;
+        host.innerHTML = '<div class="empty-state">Memuat playlist PC...</div>';
+        try {
+          const r = await fetch('/connect/playlists', { headers: { 'x-ness-connect-token': state.token } });
+          if (r.status === 401) { handleUnauthorized(); return; }
+          const d = await r.json();
+          state.playlists = Array.isArray(d.playlists) ? d.playlists : [];
+          state.openPlaylist = null;
+          renderRemotePlaylists();
+        } catch (_) {
+          host.innerHTML = '<div class="empty-state">Gagal memuat playlist dari PC.</div>';
+        }
+      }
+
+      async function openRemotePlaylistDetail(plId) {
+        const host = $('playlists-list');
+        if (!host || !state.token) return;
+        host.innerHTML = '<div class="empty-state">Membuka playlist...</div>';
+        try {
+          const r = await fetch(`/connect/playlists/${encodeURIComponent(plId)}`, {
+            headers: { 'x-ness-connect-token': state.token }
+          });
+          if (r.status === 401) { handleUnauthorized(); return; }
+          const d = await r.json();
+          if (d && d.ok && d.playlist) {
+            state.openPlaylist = d.playlist;
+            renderRemotePlaylists();
+          }
+        } catch (_) {
+          host.innerHTML = '<div class="empty-state">Gagal membuka isi playlist.</div>';
+        }
+      }
+
+      function renderRemotePlaylists() {
+        const host = $('playlists-list');
+        if (!host) return;
+        const frag = document.createDocumentFragment();
+
+        if (state.openPlaylist) {
+          const pl = state.openPlaylist;
+          const tracks = Array.isArray(pl.tracks) ? pl.tracks : [];
+          $('queue-count-label').textContent = `${tracks.length} lagu`;
+
+          const bar = document.createElement('div');
+          bar.className = 'pl-back-bar';
+          const backBtn = document.createElement('button');
+          backBtn.type = 'button';
+          backBtn.className = 'sheet-action';
+          backBtn.textContent = '← Playlist';
+          backBtn.addEventListener('click', () => {
+            state.openPlaylist = null;
+            renderRemotePlaylists();
+          });
+          const titleSpan = document.createElement('strong');
+          titleSpan.textContent = pl.name || 'Playlist';
+          titleSpan.style.fontSize = '15px';
+          bar.appendChild(backBtn);
+          bar.appendChild(titleSpan);
+          frag.appendChild(bar);
+
+          if (tracks.length === 0) {
+            const emp = document.createElement('div');
+            emp.className = 'empty-state';
+            emp.textContent = 'Playlist ini masih kosong.';
+            frag.appendChild(emp);
+          } else {
+            tracks.forEach((tr, idx) => {
+              const row = document.createElement('button');
+              row.type = 'button';
+              row.className = 'track-item';
+              row.appendChild(createThumbEl(tr.thumbnail));
+              const info = document.createElement('div');
+              info.className = 'track-item-info';
+              const tEl = document.createElement('div');
+              tEl.className = 'track-item-title';
+              tEl.textContent = tr.title || 'Tanpa Judul';
+              const aEl = document.createElement('div');
+              aEl.className = 'track-item-artist';
+              aEl.textContent = `${tr.artist || ''}${tr.duration ? ' · ' + fmtTime(tr.duration) : ''}`;
+              info.appendChild(tEl);
+              info.appendChild(aEl);
+              row.appendChild(info);
+              row.addEventListener('click', () => {
+                sendCommand('playPlaylistTrack', { playlistId: pl.id, trackIndex: idx });
+                showToast(`Memutar ${tr.title}`);
+              });
+              frag.appendChild(row);
+            });
+          }
+          host.innerHTML = '';
+          host.appendChild(frag);
+          return;
+        }
+
+        const list = state.playlists || [];
+        $('queue-count-label').textContent = `${list.length} playlist`;
+        if (list.length === 0) {
+          host.innerHTML = '<div class="empty-state">Belum ada playlist lokal di NESS Desktop.</div>';
+          return;
+        }
+        list.forEach((pl) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'track-item';
+          row.appendChild(createThumbEl(pl.cover));
+          const info = document.createElement('div');
+          info.className = 'track-item-info';
+          const tEl = document.createElement('div');
+          tEl.className = 'track-item-title';
+          tEl.textContent = pl.name || 'Playlist';
+          const aEl = document.createElement('div');
+          aEl.className = 'track-item-artist';
+          aEl.textContent = `${pl.trackCount || 0} lagu · Ketuk untuk buka`;
+          info.appendChild(tEl);
+          info.appendChild(aEl);
+          row.appendChild(info);
+          row.addEventListener('click', () => openRemotePlaylistDetail(pl.id));
+          frag.appendChild(row);
+        });
+        host.innerHTML = '';
+        host.appendChild(frag);
+      }
+
+      document.querySelectorAll('.seg-btn[data-qmode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.queueMode = btn.dataset.qmode;
+          document.querySelectorAll('.seg-btn[data-qmode]').forEach((b) => {
+            const act = b === btn;
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-selected', String(act));
+          });
+          const showPl = state.queueMode === 'playlists';
+          $('queue-list').style.display = showPl ? 'none' : 'flex';
+          $('playlists-list').style.display = showPl ? 'flex' : 'none';
+          if (showPl) {
+            loadRemotePlaylists();
+          } else {
+            state.lastQueueSig = '';
+            renderQueue();
+          }
+        });
+      });
+
+      // Device Switcher Bottom Sheet (Exclusive 1-Device Output: PC | HP Ini | Smart TV)
+      function makeDeviceSheetRow({ iconSvg, name, sub, active, actionLabel, onClick }) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'device-row' + (active ? ' active' : '');
+        const left = document.createElement('div');
+        left.className = 'device-row-left';
+        const ic = document.createElement('span');
+        ic.className = 'device-row-ic';
+        ic.innerHTML = iconSvg;
+        const meta = document.createElement('div');
+        const nEl = document.createElement('div');
+        nEl.className = 'device-row-name';
+        nEl.textContent = name;
+        const sEl = document.createElement('div');
+        sEl.className = 'device-row-sub';
+        sEl.textContent = sub;
+        meta.appendChild(nEl);
+        meta.appendChild(sEl);
+        left.appendChild(ic);
+        left.appendChild(meta);
+
+        const st = document.createElement('span');
+        st.className = 'pane-sub';
+        st.textContent = active ? 'Aktif' : actionLabel;
+
+        row.appendChild(left);
+        row.appendChild(st);
+        row.addEventListener('click', onClick);
+        return row;
+      }
+
       function renderDeviceSheet() {
         const s = state.snap || {};
         const host = $('device-sheet-list');
         const isCast = s.activeTarget === 'cast' && s.castDevice;
+        const isPhoneOwner = Boolean(s.activeTarget === 'phone' && state.selfClientId && s.audioOwnerClientId === state.selfClientId);
+        const isPcActive = !isCast && s.activeTarget !== 'phone';
         const frag = document.createDocumentFragment();
 
-        // 1. Desktop PC row
-        const pcRow = document.createElement('button');
-        pcRow.type = 'button';
-        pcRow.className = 'device-row' + (!isCast ? ' active' : '');
-        pcRow.innerHTML = `
-          <div>
-            <div class="device-row-name"></div>
-            <div class="device-row-sub">Speaker &amp; Output PC Desktop</div>
-          </div>
-          <span class="pane-sub">${!isCast ? 'Aktif' : 'Pindah'}</span>
-        `;
-        pcRow.querySelector('.device-row-name').textContent = s.desktopName || 'NESS Desktop';
-        pcRow.addEventListener('click', async () => {
-          if (isCast) {
-            await sendCommand('castStop');
-            showToast('Kembali ke speaker PC');
-          }
-          $('device-sheet').classList.remove('open');
-        });
-        frag.appendChild(pcRow);
+        const PC_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+        const PHONE_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>';
+        const TV_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>';
 
-        // 2. Smart TVs
+        // 1. Desktop PC row
+        frag.appendChild(makeDeviceSheetRow({
+          iconSvg: PC_IC,
+          name: s.desktopName || 'NESS Desktop',
+          sub: 'Speaker & Bluetooth PC (TV & HP diam)',
+          active: isPcActive,
+          actionLabel: 'Pindah',
+          onClick: async () => {
+            if (!isPcActive) {
+              stopLocalPhoneAudio();
+              await sendCommand('setOutputTarget', { target: 'desktop' });
+              showToast('Audio dipindah ke PC Desktop');
+            }
+            $('device-sheet').classList.remove('open');
+          }
+        }));
+
+        // 2. This Phone audio output row
+        frag.appendChild(makeDeviceSheetRow({
+          iconSvg: PHONE_IC,
+          name: 'HP Ini (Audio di HP)',
+          sub: 'Putar langsung di speaker / headset HP (PC & TV diam)',
+          active: isPhoneOwner,
+          actionLabel: 'Putar di HP',
+          onClick: async () => {
+            if (!isPhoneOwner) {
+              // Unlock browser audio inside tap gesture
+              try {
+                remoteAudio.muted = false;
+                remoteAudio.play().catch(() => {});
+              } catch (_) {}
+              await sendCommand('setOutputTarget', { target: 'phone' });
+              showToast('Audio dipindah ke HP ini');
+            }
+            $('device-sheet').classList.remove('open');
+          }
+        }));
+
+        // 3. Smart TVs
         const tvs = state.discoveredTvs.slice();
         if (isCast && !tvs.some((d) => d.id === s.castDevice.id)) {
           tvs.unshift(s.castDevice);
         }
         tvs.forEach((tv) => {
-          const active = isCast && s.castDevice.id === tv.id;
-          const row = document.createElement('button');
-          row.type = 'button';
-          row.className = 'device-row' + (active ? ' active' : '');
-          const metaDiv = document.createElement('div');
-          const nameDiv = document.createElement('div');
-          nameDiv.className = 'device-row-name';
-          nameDiv.textContent = tv.name || 'Smart TV';
-          const subDiv = document.createElement('div');
-          subDiv.className = 'device-row-sub';
-          subDiv.textContent = `Smart TV · ${String(tv.protocol || 'Cast').toUpperCase()}`;
-          metaDiv.appendChild(nameDiv);
-          metaDiv.appendChild(subDiv);
-
-          const statusSpan = document.createElement('span');
-          statusSpan.className = 'pane-sub';
-          statusSpan.textContent = active ? 'Aktif' : 'Cast';
-
-          row.appendChild(metaDiv);
-          row.appendChild(statusSpan);
-          row.addEventListener('click', async () => {
-            if (!active) {
-              await sendCommand('castConnect', { deviceId: tv.id });
-              showToast(`Menghubungkan ke ${tv.name}...`);
+          const active = Boolean(isCast && s.castDevice.id === tv.id);
+          frag.appendChild(makeDeviceSheetRow({
+            iconSvg: TV_IC,
+            name: tv.name || 'Smart TV',
+            sub: `Smart TV · ${String(tv.protocol || 'Cast').toUpperCase()} (PC & HP diam)`,
+            active,
+            actionLabel: 'Cast',
+            onClick: async () => {
+              if (!active) {
+                stopLocalPhoneAudio();
+                await sendCommand('setOutputTarget', { target: 'cast', deviceId: tv.id });
+                showToast(`Memutar di ${tv.name}...`);
+              }
+              $('device-sheet').classList.remove('open');
             }
-            $('device-sheet').classList.remove('open');
-          });
-          frag.appendChild(row);
+          }));
         });
 
         host.innerHTML = '';

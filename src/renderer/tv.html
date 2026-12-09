@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07070A" />
+  <title>NESS TV Display</title>
+  <style>
+    :root {
+      --bg: #07070A;
+      --surface: rgba(20, 20, 28, 0.72);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #F5F5F7;
+      --muted: rgba(245, 245, 247, 0.56);
+      --dim: rgba(245, 245, 247, 0.24);
+      --green: #34D399;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .tv-ambient {
+      position: fixed;
+      inset: -80px;
+      z-index: 0;
+      background-size: cover;
+      background-position: center;
+      filter: blur(88px) saturate(155%) brightness(0.45);
+      opacity: 0;
+      transform: scale(1.15);
+      transition: opacity 600ms ease;
+    }
+    .tv-ambient.has-art { opacity: 1; }
+    .tv-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: radial-gradient(circle at 24% 50%, rgba(7, 7, 10, 0.34) 0%, rgba(7, 7, 10, 0.78) 65%, rgba(7, 7, 10, 0.94) 100%);
+    }
+
+    .tv-shell {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: minmax(340px, 42%) 1fr;
+      gap: clamp(32px, 5vw, 72px);
+      height: 100vh;
+      padding: clamp(28px, 4.5vh, 56px) clamp(32px, 5vw, 76px);
+      align-items: center;
+    }
+
+    .tv-left {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(18px, 2.8vh, 28px);
+      min-width: 0;
+    }
+
+    .tv-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+    .tv-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .tv-dot.live { background: var(--green); box-shadow: 0 0 12px rgba(52, 211, 153, 0.55); }
+
+    .tv-art-frame {
+      width: min(36vw, 48vh, 460px);
+      height: min(36vw, 48vh, 460px);
+      border-radius: 26px;
+      overflow: hidden;
+      background: #14141C;
+      border: 1px solid var(--border);
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.58);
+      transform: scale(0.96);
+      transition: transform 360ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .tv-art-frame.is-playing { transform: scale(1); }
+    .tv-art-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .tv-art-ph {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+    }
+
+    .tv-title {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 42px);
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tv-artist {
+      margin: 6px 0 0;
+      font-size: clamp(18px, 1.8vw, 26px);
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tv-progress {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(36vw, 460px);
+    }
+    .tv-rail {
+      position: relative;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    .tv-fill {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      background: #FFFFFF;
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+    }
+    .tv-times {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tv-right {
+      position: relative;
+      height: 82vh;
+      overflow: hidden;
+      mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 84%, transparent 100%);
+    }
+    .tv-lyrics-scroll {
+      position: relative;
+      height: 100%;
+      overflow-y: auto;
+      scrollbar-width: none;
+      padding: 28vh 8px 42vh;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(16px, 2.2vh, 26px);
+    }
+    .tv-lyrics-scroll::-webkit-scrollbar { display: none; }
+
+    .tv-lyric-line {
+      font-size: clamp(26px, 2.8vw, 42px);
+      font-weight: 700;
+      line-height: 1.28;
+      letter-spacing: -0.02em;
+      color: var(--dim);
+      transform-origin: left center;
+      transition: color 240ms ease, transform 280ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms ease;
+    }
+    .tv-lyric-line.is-active {
+      color: #FFFFFF;
+      transform: scale(1.03);
+    }
+    .tv-lyric-line.is-near {
+      color: rgba(245, 245, 247, 0.48);
+    }
+    .tv-lyric-line.is-interlude {
+      font-size: 18px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .tv-lyrics-empty {
+      margin: auto 0;
+      font-size: clamp(20px, 2vw, 28px);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .tv-pair-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(7, 7, 10, 0.96);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+    }
+    .tv-pair-overlay.hidden { display: none; }
+    .tv-pair-card {
+      width: 100%;
+      max-width: 440px;
+      padding: 32px;
+      border-radius: 22px;
+      background: #14141C;
+      border: 1px solid var(--border);
+    }
+    .tv-pair-card h1 { margin: 0 0 8px; font-size: 28px; }
+    .tv-pair-card p { margin: 0 0 20px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+    .tv-pin-input {
+      width: 100%;
+      height: 58px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #0B0B0F;
+      color: #FFFFFF;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .tv-pair-btn {
+      width: 100%;
+      height: 52px;
+      border-radius: 14px;
+      border: none;
+      background: #FFFFFF;
+      color: #07070A;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tv-pair-err { min-height: 20px; margin: 10px 0 0; font-size: 14px; color: #F87171; }
+
+    @media (max-width: 900px) {
+      .tv-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding: 20px; gap: 20px; }
+      .tv-left { flex-direction: row; align-items: center; gap: 16px; }
+      .tv-art-frame { width: 112px; height: 112px; border-radius: 16px; flex-shrink: 0; }
+      .tv-right { height: 64vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="tv-ambient" id="tv-ambient" aria-hidden="true"></div>
+  <div class="tv-scrim" aria-hidden="true"></div>
+
+  <section class="tv-pair-overlay hidden" id="tv-pair-screen">
+    <div class="tv-pair-card">
+      <h1>NESS TV Display</h1>
+      <p>Masukkan PIN 6 digit dari NESS Desktop (menu Perangkat → Remote) untuk menampilkan sampul album &amp; lirik layar penuh di TV.</p>
+      <form id="tv-pair-form">
+        <input class="tv-pin-input" id="tv-pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" required />
+        <button class="tv-pair-btn" type="submit">Sambungkan Layar TV</button>
+        <p class="tv-pair-err" id="tv-pair-err"></p>
+      </form>
+    </div>
+  </section>
+
+  <main class="tv-shell">
+    <section class="tv-left">
+      <div class="tv-badge-row">
+        <span class="tv-dot" id="tv-dot"></span>
+        <span id="tv-device-badge">NESS TV · Menghubungkan...</span>
+      </div>
+      <div class="tv-art-frame" id="tv-art-frame">
+        <img id="tv-cover" alt="" style="display:none;" />
+        <div class="tv-art-ph" id="tv-cover-ph">
+          <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </div>
+      </div>
+      <div>
+        <h1 class="tv-title" id="tv-title">NESS Music</h1>
+        <p class="tv-artist" id="tv-artist">Menunggu lagu diputar...</p>
+      </div>
+      <div class="tv-progress">
+        <div class="tv-rail"><div class="tv-fill" id="tv-fill"></div></div>
+        <div class="tv-times">
+          <span id="tv-curr">0:00</span>
+          <span id="tv-dur">0:00</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="tv-right" aria-label="Lirik Layar Penuh">
+      <div class="tv-lyrics-scroll" id="tv-lyrics-scroll">
+        <div class="tv-lyrics-empty">Lirik sinkron akan tampil otomatis di sini.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function initNessTvDisplay() {
+      'use strict';
+      const TOKEN_KEY = 'ness_connect_session_token';
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        token: localStorage.getItem(TOKEN_KEY) || '',
+        ws: null,
+        reconnectMs: 1200,
+        snap: null,
+        syncedAtLocalMs: Date.now(),
+        lastArt: '',
+        lastLyricsKey: '',
+        activeIdx: -1
+      };
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      }
+
+      function artProxyUrl(raw) {
+        const s = String(raw || '').trim();
+        if (!s || !state.token || !/^https?:\/\/[^\s"'<>]+$/i.test(s)) return '';
+        return `/connect/art?token=${encodeURIComponent(state.token)}&url=${encodeURIComponent(s)}`;
+      }
+
+      function isSafeProxy(p) {
+        return typeof p === 'string' && /^\/connect\/art\?[A-Za-z0-9%=&._~+-]+$/.test(p);
+      }
+
+      $('tv-cover').addEventListener('error', () => {
+        $('tv-cover').style.display = 'none';
+        $('tv-cover-ph').style.display = 'flex';
+        $('tv-ambient').classList.remove('has-art');
+        $('tv-ambient').style.backgroundImage = '';
+      });
+
+      function getLivePosMs() {
+        const s = state.snap;
+        if (!s) return 0;
+        const base = Number(s.positionMs) || 0;
+        const dur = Number(s.durationMs) || 0;
+        if (!s.isPlaying) return base;
+        const cur = base + Math.max(0, Date.now() - state.syncedAtLocalMs) * (Number(s.playbackRate) || 1);
+        return dur > 0 ? Math.min(dur, cur) : cur;
+      }
+
+      function renderAll() {
+        const s = state.snap;
+        if (!s) return;
+        const t = s.track;
+        $('tv-title').textContent = (t && t.title) || 'NESS Music';
+        $('tv-artist').textContent = (t && t.artist) || 'Menunggu lagu diputar...';
+        $('tv-art-frame').classList.toggle('is-playing', Boolean(s.isPlaying));
+
+        const targetLabel = s.activeTarget === 'cast' && s.castDevice
+          ? `NESS TV · ${s.castDevice.name}`
+          : (s.activeTarget === 'phone' ? `NESS TV · Audio di ${s.audioOwnerClientName || 'HP'}` : `NESS TV · ${s.desktopName || 'Desktop'}`);
+        $('tv-device-badge').textContent = targetLabel;
+
+        const rawArt = t && t.thumbnail ? t.thumbnail : '';
+        if (rawArt !== state.lastArt) {
+          state.lastArt = rawArt;
+          const prox = rawArt ? artProxyUrl(rawArt) : '';
+          if (prox && isSafeProxy(prox)) {
+            $('tv-cover').src = prox;
+            $('tv-cover').style.display = 'block';
+            $('tv-cover-ph').style.display = 'none';
+            $('tv-ambient').style.backgroundImage = `url("${prox}")`;
+            $('tv-ambient').classList.add('has-art');
+          } else {
+            $('tv-cover').style.display = 'none';
+            $('tv-cover-ph').style.display = 'flex';
+            $('tv-ambient').classList.remove('has-art');
+            $('tv-ambient').style.backgroundImage = '';
+          }
+        }
+
+        const lyr = s.lyrics;
+        const lines = (lyr && Array.isArray(lyr.lines)) ? lyr.lines : [];
+        const lKey = `${lyr?.trackKey || ''}:${lines.length}:${lyr?.provider || ''}`;
+        if (lKey !== state.lastLyricsKey) {
+          state.lastLyricsKey = lKey;
+          state.activeIdx = -1;
+          const box = $('tv-lyrics-scroll');
+          if (lines.length === 0) {
+            box.innerHTML = '<div class="tv-lyrics-empty">Lirik belum tersedia untuk lagu ini.</div>';
+          } else {
+            const frag = document.createDocumentFragment();
+            lines.forEach((ln) => {
+              const div = document.createElement('div');
+              div.className = 'tv-lyric-line' + (ln.isInstrumental ? ' is-interlude' : '');
+              div.textContent = ln.isInstrumental ? (ln.kind === 'intro' ? 'Intro · Instrumental' : 'Instrumental') : (ln.text || '');
+              frag.appendChild(div);
+            });
+            box.innerHTML = '';
+            box.appendChild(frag);
+          }
+        }
+      }
+
+      function tick() {
+        const s = state.snap;
+        if (s) {
+          const durMs = Number(s.durationMs) || 0;
+          const posMs = getLivePosMs();
+          const ratio = durMs > 0 ? Math.max(0, Math.min(1, posMs / durMs)) : 0;
+          $('tv-fill').style.transform = `scaleX(${ratio})`;
+          $('tv-curr').textContent = fmtTime(posMs / 1000);
+          $('tv-dur').textContent = fmtTime(durMs / 1000);
+
+          const lyr = s.lyrics;
+          if (lyr && lyr.hasSync && Array.isArray(lyr.lines) && lyr.lines.length > 0) {
+            const eff = Math.max(0, (posMs / 1000) * (Number(lyr.timeScale) || 1) + (Number(lyr.offsetSec) || 0));
+            let idx = -1;
+            for (let i = 0; i < lyr.lines.length; i++) {
+              if (eff >= (Number(lyr.lines[i].time) || 0)) idx = i;
+              else break;
+            }
+            if (idx !== state.activeIdx) {
+              state.activeIdx = idx;
+              const box = $('tv-lyrics-scroll');
+              const nodes = box.children;
+              for (let i = 0; i < nodes.length; i++) {
+                nodes[i].classList.toggle('is-active', i === idx);
+                nodes[i].classList.toggle('is-near', Math.abs(i - idx) === 1);
+              }
+              if (idx >= 0 && nodes[idx]) {
+                const top = Math.max(0, nodes[idx].offsetTop - box.clientHeight * 0.36);
+                box.scrollTo({ top, behavior: 'smooth' });
+              }
+            }
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function sendCmd(action) {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ type: 'CMD', reqId: String(Date.now()), payload: { action } }));
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (!$('tv-pair-screen').classList.contains('hidden')) return;
+        if (e.key === ' ' || e.key === 'Enter' || e.key === 'MediaPlayPause') {
+          e.preventDefault();
+          sendCmd('toggle');
+        } else if (e.key === 'ArrowRight' || e.key === 'MediaTrackNext') {
+          e.preventDefault();
+          sendCmd('next');
+        } else if (e.key === 'ArrowLeft' || e.key === 'MediaTrackPrevious') {
+          e.preventDefault();
+          sendCmd('prev');
+        }
+      });
+
+      function connectWs() {
+        if (!state.token) { $('tv-pair-screen').classList.remove('hidden'); return; }
+        const old = state.ws;
+        state.ws = null;
+        if (old) { try { old.close(); } catch (_) {} }
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${proto}//${location.host}/ws/connect?token=${encodeURIComponent(state.token)}`);
+        state.ws = ws;
+        ws.addEventListener('open', () => {
+          if (state.ws !== ws) return;
+          state.reconnectMs = 1200;
+          $('tv-dot').classList.add('live');
+          $('tv-pair-screen').classList.add('hidden');
+        });
+        ws.addEventListener('message', (ev) => {
+          if (state.ws !== ws) return;
+          let m;
+          try { m = JSON.parse(ev.data); } catch (_) { return; }
+          if (m.type === 'STATE_SNAPSHOT' || m.type === 'STATE_PATCH') {
+            const prev = state.snap || {};
+            state.snap = m.type === 'STATE_SNAPSHOT' ? m.payload : Object.assign({}, prev, m.payload, {
+              lyrics: m.payload.lyrics || prev.lyrics,
+              queue: m.payload.queue || prev.queue
+            });
+            state.syncedAtLocalMs = Date.now();
+            renderAll();
+          }
+        });
+        ws.addEventListener('close', (ev) => {
+          if (state.ws !== ws) return;
+          $('tv-dot').classList.remove('live');
+          if (ev.code === 4001) {
+            localStorage.removeItem(TOKEN_KEY);
+            state.token = '';
+            $('tv-pair-screen').classList.remove('hidden');
+            return;
+          }
+          setTimeout(() => {
+            state.reconnectMs = Math.min(8000, state.reconnectMs * 1.5);
+            connectWs();
+          }, state.reconnectMs);
+        });
+      }
+
+      async function doPair(body) {
+        const r = await fetch('/connect/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ deviceName: 'Layar Smart TV' }, body))
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok || !d.sessionToken) throw new Error(d.error || 'PIN tidak valid');
+        state.token = d.sessionToken;
+        localStorage.setItem(TOKEN_KEY, state.token);
+        if (d.state) {
+          state.snap = d.state;
+          state.syncedAtLocalMs = Date.now();
+          renderAll();
+        }
+        $('tv-pair-screen').classList.add('hidden');
+        connectWs();
+      }
+
+      $('tv-pair-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pin = $('tv-pin-input').value.replace(/\D+/g, '').trim();
+        $('tv-pair-err').textContent = '';
+        try { await doPair({ pin }); } catch (err) { $('tv-pair-err').textContent = err.message; }
+      });
+
+      (async function boot() {
+        requestAnimationFrame(tick);
+        const params = new URLSearchParams(location.search);
+        const qr = params.get('pair');
+        if (qr) {
+          try {
+            history.replaceState({}, '', '/tv');
+            await doPair({ pairToken: qr });
+            return;
+          } catch (err) {
+            $('tv-pair-screen').classList.remove('hidden');
+            $('tv-pair-err').textContent = err.message;
+            return;
+          }
+        }
+        if (state.token) connectWs();
+        else $('tv-pair-screen').classList.remove('hidden');
+      })();
+    })();
+  </script>
+</body>
+</html>

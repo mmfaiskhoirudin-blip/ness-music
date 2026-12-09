@@ -374,4 +374,40 @@ async function updateYtDlpIfManaged() {
   }
 }
 
-module.exports = { ensureTools, toolsStatus, checkStatus, updateYtDlpIfManaged, expectedHash, ytDlpAsset, ffmpegAsset, tryWingetInstall, safeMoveBinary };
+function getYtDlpVersion(timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    const bin = resolveBinary('yt-dlp');
+    if (!bin) return resolve('');
+    let out = '';
+    try {
+      const p = spawn(bin, ['--version'], { windowsHide: true });
+      const t = setTimeout(() => { try { p.kill(); } catch (_) {} resolve(''); }, timeoutMs);
+      p.stdout.on('data', (d) => { out += d; });
+      p.on('error', () => { clearTimeout(t); resolve(''); });
+      p.on('close', (code) => {
+        clearTimeout(t);
+        resolve(code === 0 ? String(out || '').trim().split(/\r?\n/)[0] : '');
+      });
+    } catch (_) {
+      resolve('');
+    }
+  });
+}
+
+async function forceUpdateYtDlp() {
+  fs.mkdirSync(BIN_DIR, { recursive: true });
+  try {
+    await installYtDlp();
+    clearBinaryCache();
+    const bin = resolveBinary('yt-dlp');
+    const version = await getYtDlpVersion(6000);
+    try { fs.writeFileSync(STAMP, String(Date.now())); } catch (_) {}
+    return { ok: Boolean(bin), path: bin || '', version: version || 'updated' };
+  } catch (err) {
+    clearBinaryCache();
+    try { logger.error('Manual yt-dlp update failed', err); } catch (_) {}
+    return { ok: false, error: err && err.message ? err.message : 'Gagal memperbarui yt-dlp' };
+  }
+}
+
+module.exports = { ensureTools, toolsStatus, checkStatus, updateYtDlpIfManaged, forceUpdateYtDlp, getYtDlpVersion, expectedHash, ytDlpAsset, ffmpegAsset, tryWingetInstall, safeMoveBinary };

@@ -7502,9 +7502,13 @@ function bindCoverHoldZoom(wrapEl) {
       if (typeof openTvKaraoke === 'function') openTvKaraoke();
     } else if (action === 'miniPlayer') {
       if (typeof toggleMiniWindow === 'function') toggleMiniWindow();
-    } else if (action === 'search' && el.searchInput) {
-      el.searchInput.focus();
-      el.searchInput.select();
+    } else if (action === 'search') {
+      if (window.NessCommandPalette && typeof window.NessCommandPalette.toggle === 'function') {
+        window.NessCommandPalette.toggle();
+      } else if (el.searchInput) {
+        el.searchInput.focus();
+        el.searchInput.select();
+      }
     }
     return true;
   }

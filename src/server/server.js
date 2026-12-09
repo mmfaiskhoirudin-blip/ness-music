@@ -8454,7 +8454,9 @@ const TOKEN_PROTECTED_ROUTES = new Set([
   '/api/bt/devices',
   '/api/bt/scan',
   '/api/bt/pair',
-  '/api/bt/connect'
+  '/api/bt/connect',
+  '/api/system/diagnostics',
+  '/api/system/update-ytdlp'
 ]);
 
 function getServerToken() {
@@ -10009,7 +10011,7 @@ async function requestHandler(req, res) {
   }
 
   if (parsedUrl.pathname === '/api/connect/state' && req.method === 'POST') {
-    const body = await readJsonBody(512 * 1024);
+    const body = await readJsonBody(2 * 1024 * 1024);
     if (body.__tooLarge) {
       res.writeHead(413, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ ok: false, error: 'payload too large' }));
@@ -10026,6 +10028,58 @@ async function requestHandler(req, res) {
       return res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
     }
     return getConnectHub().attachDesktopEventStream(req, res);
+  }
+
+  if (parsedUrl.pathname === '/api/system/diagnostics' && req.method === 'GET') {
+    const toolsMod = require('./tools');
+    const ytdlpBin = resolveBinary('yt-dlp') || '';
+    const ffmpegBin = resolveBinary('ffmpeg') || '';
+    const ytdlpVersion = ytdlpBin ? await toolsMod.getYtDlpVersion(4000).catch(() => '') : '';
+    let cacheTracks = 0;
+    let cacheBytes = 0;
+    try {
+      if (fs.existsSync(CACHE_DIR)) {
+        const files = await fs.promises.readdir(CACHE_DIR);
+        for (const f of files) {
+          if (!/\.(opus|webm|m4a|mp3|flac|wav)$/i.test(f)) continue;
+          try {
+            const st = await fs.promises.stat(path.join(CACHE_DIR, f));
+            cacheTracks += 1;
+            cacheBytes += st.size;
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    const connectInfo = getConnectHub().getInfo();
+    const castInfo = castManager.getStatus();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({
+      ok: true,
+      appVersion: (() => { try { return require('../../package.json').version; } catch (_) { return '1.2.0'; } })(),
+      serverPort: ACTIVE_PORT || PORT,
+      connect: {
+        enabled: connectInfo.enabled,
+        port: connectInfo.port,
+        lanIp: connectInfo.lanIp,
+        clients: Array.isArray(connectInfo.clients) ? connectInfo.clients.length : 0,
+        activeTarget: connectInfo.activeTarget || 'desktop'
+      },
+      cast: {
+        active: Boolean(castInfo && castInfo.activeCast && castInfo.activeCast.device),
+        deviceName: castInfo && castInfo.activeCast && castInfo.activeCast.device ? castInfo.activeCast.device.name : ''
+      },
+      ytdlp: { installed: Boolean(ytdlpBin), path: ytdlpBin, version: ytdlpVersion },
+      ffmpeg: { installed: Boolean(ffmpegBin), path: ffmpegBin },
+      youtubeCookies: hasYtLoginCookies(),
+      cache: { count: cacheTracks, totalBytes: cacheBytes }
+    }));
+  }
+
+  if (parsedUrl.pathname === '/api/system/update-ytdlp' && req.method === 'POST') {
+    const toolsMod = require('./tools');
+    const out = await toolsMod.forceUpdateYtDlp().catch((e) => ({ ok: false, error: e.message }));
+    res.writeHead(out && out.ok ? 200 : 500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(out));
   }
 
   if (parsedUrl.pathname === '/api/lyrics-options') {

@@ -38,10 +38,45 @@ function hasPackageResolvable(pkgName) {
 }
 
 const discoveredDevices = new Map();
+const relaySessions = new Map(); // token -> { token, upstreamUrl, coverUrl, contentType, serverToken, createdAt }
+const MAX_RELAY_SESSIONS = 8;
+const httpKeepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 8 });
+const httpsKeepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 8 });
+
 let relayServer = null;
 let relayPort = 0;
-let relaySession = null;
-let activeCast = null; // { device, protocol, client, player, lanUrl, track, state }
+let activeCast = null; // { device, protocol, client, player, lanUrl, track, state, currentTime, lastStatusAt }
+let castOpSeq = 0;
+let statusListener = null;
+
+function setStatusListener(fn) {
+  statusListener = typeof fn === 'function' ? fn : null;
+}
+
+function emitStatusEvent(evt) {
+  if (!statusListener) return;
+  try { statusListener(evt); } catch (_) {}
+}
+
+function upgradeCastArtworkUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s || !/^https?:\/\//i.test(s)) return '';
+  // Google / YT Music lh3 thumbnails -> crisp 1000x1000 square
+  if (/googleusercontent\.com|ggpht\.com/i.test(s)) {
+    return s
+      .replace(/=w\d+-h\d+[^&?]*/i, '=w1000-h1000-l90-rj')
+      .replace(/=s\d+[^&?]*/i, '=s1000');
+  }
+  // YouTube i.ytimg.com low-res -> sddefault (640x480)
+  if (/i\.ytimg\.com\/vi\//i.test(s)) {
+    return s.replace(/\/(default|mqdefault|hqdefault)\.jpg/i, '/sddefault.jpg');
+  }
+  // SoundCloud sndcdn thumbnails -> 500x500
+  if (/sndcdn\.com/i.test(s)) {
+    return s.replace(/-(large|t200x200|t300x300)\.(jpg|png)/i, '-t500x500.$2');
+  }
+  return s;
+}
 
 function getLanIpAddress() {
   const ifaces = os.networkInterfaces();
@@ -265,6 +300,7 @@ function ensureLanRelayServer() {
     relayServer = http.createServer((req, res) => {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         return res.end();
@@ -272,34 +308,47 @@ function ensureLanRelayServer() {
       const parsed = new URL(req.url, 'http://127.0.0.1');
       if (parsed.pathname === '/cast/ping') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: true, active: Boolean(relaySession) }));
+        return res.end(JSON.stringify({ ok: true, active: relaySessions.size > 0 }));
       }
       const tok = parsed.searchParams.get('t') || '';
-      if (!relaySession || !tok || tok !== relaySession.token) {
+      const sess = tok ? relaySessions.get(tok) : null;
+      if (!sess) {
         res.writeHead(404);
         return res.end('Cast stream not active');
       }
-      const upstreamUrl = parsed.pathname === '/cast/art' ? relaySession.coverUrl : relaySession.upstreamUrl;
+      const isArt = parsed.pathname === '/cast/art';
+      const upstreamUrl = isArt ? sess.coverUrl : sess.upstreamUrl;
       if (!upstreamUrl || !/^https?:\/\//i.test(upstreamUrl)) {
         res.writeHead(404);
         return res.end('Missing upstream URL');
       }
       try {
         const upParsed = new URL(upstreamUrl);
-        const mod = upParsed.protocol === 'https:' ? https : http;
+        const isHttps = upParsed.protocol === 'https:';
+        const mod = isHttps ? https : http;
         const headers = {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         };
         if (req.headers.range) headers.Range = req.headers.range;
-        if (relaySession.serverToken && upParsed.hostname === '127.0.0.1') {
-          headers['x-riff-token'] = relaySession.serverToken;
+        if (sess.serverToken && (upParsed.hostname === '127.0.0.1' || upParsed.hostname === 'localhost')) {
+          headers['x-riff-token'] = sess.serverToken;
         }
-        const upReq = mod.request(upstreamUrl, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers }, (upRes) => {
+        const upReq = mod.request(upstreamUrl, {
+          method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+          headers,
+          agent: isHttps ? httpsKeepAliveAgent : httpKeepAliveAgent,
+          timeout: 15000
+        }, (upRes) => {
           const outHeaders = {
             'Access-Control-Allow-Origin': '*',
             'Accept-Ranges': upRes.headers['accept-ranges'] || 'bytes',
-            'Content-Type': upRes.headers['content-type'] || relaySession.contentType || 'audio/mpeg'
+            'Content-Type': upRes.headers['content-type'] || (isArt ? 'image/jpeg' : (sess.contentType || 'audio/mpeg')),
+            'Cache-Control': isArt ? 'public, max-age=3600' : 'no-cache'
           };
+          if (!isArt) {
+            outHeaders['transferMode.dlna.org'] = 'Streaming';
+            outHeaders['contentFeatures.dlna.org'] = 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000';
+          }
           if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
           if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
           res.writeHead(upRes.statusCode || 200, outHeaders);
@@ -308,6 +357,11 @@ function ensureLanRelayServer() {
             return res.end();
           }
           upRes.pipe(res);
+        });
+        upReq.on('timeout', () => {
+          upReq.destroy();
+          if (!res.headersSent) res.writeHead(504);
+          if (!res.writableEnded) res.end();
         });
         upReq.on('error', () => {
           if (!res.headersSent) res.writeHead(502);
@@ -343,31 +397,46 @@ async function prepareRelayUrl({ streamUrl, coverUrl = '', contentType = '', ser
   const lanIp = getLanIpAddress();
   const token = crypto.randomBytes(12).toString('hex');
   const ct = guessContentType(streamUrl, contentType);
-  relaySession = {
+  const hiResCover = upgradeCastArtworkUrl(coverUrl);
+  relaySessions.set(token, {
     token,
     upstreamUrl: streamUrl,
-    coverUrl,
+    coverUrl: hiResCover,
     contentType: ct,
-    serverToken
-  };
+    serverToken,
+    createdAt: Date.now()
+  });
+  while (relaySessions.size > MAX_RELAY_SESSIONS) {
+    const oldestKey = relaySessions.keys().next().value;
+    if (oldestKey) relaySessions.delete(oldestKey);
+    else break;
+  }
   const lanAudioUrl = `http://${lanIp}:${port}/cast/audio?t=${token}`;
-  const lanArtUrl = coverUrl ? `http://${lanIp}:${port}/cast/art?t=${token}` : '';
-  return { lanIp, relayPort: port, lanAudioUrl, lanArtUrl, contentType: ct };
+  const lanArtUrl = hiResCover ? `http://${lanIp}:${port}/cast/art?t=${token}` : '';
+  return { lanIp, relayPort: port, lanAudioUrl, lanArtUrl, contentType: ct, hiResCover };
 }
 
 async function disconnectActiveCast() {
   if (!activeCast) return { ok: true };
   const prev = activeCast;
   activeCast = null;
-  relaySession = null;
   try {
     if (prev.protocol === 'chromecast') {
+      if (prev.player && typeof prev.player.removeAllListeners === 'function') {
+        try { prev.player.removeAllListeners('status'); } catch (_) {}
+      }
       if (prev.player && typeof prev.player.stop === 'function') {
-        await new Promise((r) => prev.player.stop(() => r()));
+        await new Promise((r) => {
+          const t = setTimeout(r, 1500);
+          try { prev.player.stop(() => { clearTimeout(t); r(); }); } catch (_) { clearTimeout(t); r(); }
+        });
       }
       if (prev.client && typeof prev.client.close === 'function') prev.client.close();
     } else if (prev.protocol === 'dlna' && prev.client && typeof prev.client.stop === 'function') {
-      await new Promise((r) => prev.client.stop(() => r()));
+      await new Promise((r) => {
+        const t = setTimeout(r, 1500);
+        try { prev.client.stop(() => { clearTimeout(t); r(); }); } catch (_) { clearTimeout(t); r(); }
+      });
     }
   } catch (_) {}
   return { ok: true };
@@ -397,11 +466,142 @@ function getPublicActiveCast() {
     protocol: activeCast.protocol,
     track: activeCast.track || null,
     state: activeCast.state || 'playing',
+    currentTime: Number.isFinite(Number(activeCast.currentTime)) ? Number(activeCast.currentTime) : 0,
     lanUrl: activeCast.lanUrl || ''
   };
 }
 
-async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio', artist = 'NESS', cover = '', contentType = '', currentTime = 0, serverToken = '' }) {
+function buildChromecastMedia(relay, { title, artist, album }) {
+  return {
+    contentId: relay.lanAudioUrl,
+    contentType: relay.contentType,
+    streamType: 'BUFFERED',
+    metadata: {
+      type: 3, // MusicTrackMediaMetadata
+      metadataType: 3,
+      title: String(title || 'NESS Audio'),
+      artist: String(artist || 'NESS'),
+      albumName: String(album || 'NESS Music'),
+      images: relay.lanArtUrl ? [{ url: relay.lanArtUrl, width: 1000, height: 1000 }] : []
+    }
+  };
+}
+
+function attachChromecastPlayerEvents(sessionObj) {
+  const p = sessionObj && sessionObj.player;
+  const c = sessionObj && sessionObj.client;
+  if (p && typeof p.on === 'function') {
+    p.on('status', (st) => {
+      if (!st || activeCast !== sessionObj) return;
+      const ps = String(st.playerState || '').toUpperCase();
+      if (Number.isFinite(Number(st.currentTime))) {
+        sessionObj.currentTime = Number(st.currentTime);
+      }
+      sessionObj.lastStatusAt = Date.now();
+      if (ps === 'PLAYING') {
+        sessionObj.state = 'playing';
+        emitStatusEvent({ type: 'castStatus', state: 'playing', currentTime: sessionObj.currentTime, activeCast: getPublicActiveCast() });
+      } else if (ps === 'PAUSED') {
+        sessionObj.state = 'paused';
+        emitStatusEvent({ type: 'castStatus', state: 'paused', currentTime: sessionObj.currentTime, activeCast: getPublicActiveCast() });
+      } else if (ps === 'BUFFERING') {
+        sessionObj.state = 'buffering';
+      } else if (ps === 'IDLE' && String(st.idleReason || '').toUpperCase() === 'FINISHED') {
+        sessionObj.state = 'idle';
+        emitStatusEvent({ type: 'castEnded', activeCast: getPublicActiveCast() });
+      }
+    });
+  }
+  if (c && typeof c.on === 'function') {
+    c.on('close', () => {
+      if (activeCast === sessionObj) {
+        activeCast = null;
+        emitStatusEvent({ type: 'castDisconnected', activeCast: null });
+      }
+    });
+  }
+}
+
+async function loadTrackOnActiveSession({ streamUrl, title = 'NESS Audio', artist = 'NESS', album = 'NESS Music', cover = '', contentType = '', currentTime = 0, serverToken = '', opSeq }) {
+  if (!activeCast || !streamUrl) return null;
+  const sessionObj = activeCast;
+  const relay = await prepareRelayUrl({ streamUrl, coverUrl: cover, contentType, serverToken });
+  if (opSeq !== castOpSeq || activeCast !== sessionObj) {
+    return { ok: false, superseded: true };
+  }
+
+  if (sessionObj.protocol === 'chromecast' && sessionObj.player && typeof sessionObj.player.load === 'function') {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (out) => {
+        if (settled) return;
+        settled = true;
+        resolve(out);
+      };
+      const timer = setTimeout(() => done(null), 6500);
+      const media = buildChromecastMedia(relay, { title, artist, album });
+      try {
+        sessionObj.player.load(media, { autoplay: true, currentTime: Math.max(0, Number(currentTime) || 0) }, (loadErr) => {
+          clearTimeout(timer);
+          if (opSeq !== castOpSeq || activeCast !== sessionObj) return done({ ok: false, superseded: true });
+          if (loadErr) return done(null); // signal fallback to fresh connect
+          sessionObj.lanUrl = relay.lanAudioUrl;
+          sessionObj.track = { title, artist, album, cover: relay.hiResCover || cover };
+          sessionObj.state = 'playing';
+          sessionObj.currentTime = Math.max(0, Number(currentTime) || 0);
+          emitStatusEvent({ type: 'castStatus', state: 'playing', currentTime: sessionObj.currentTime, activeCast: getPublicActiveCast() });
+          done({ ok: true, reusedSession: true, activeCast: getPublicActiveCast() });
+        });
+      } catch (_) {
+        clearTimeout(timer);
+        done(null);
+      }
+    });
+  }
+
+  if (sessionObj.protocol === 'dlna' && sessionObj.client && typeof sessionObj.client.load === 'function') {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (out) => {
+        if (settled) return;
+        settled = true;
+        resolve(out);
+      };
+      const timer = setTimeout(() => done(null), 6500);
+      const opts = {
+        autoplay: true,
+        contentType: relay.contentType,
+        metadata: {
+          title: String(title || 'NESS Audio'),
+          creator: String(artist || 'NESS'),
+          album: String(album || 'NESS Music'),
+          albumArtURI: relay.lanArtUrl || undefined,
+          type: 'audio'
+        }
+      };
+      try {
+        sessionObj.client.load(relay.lanAudioUrl, opts, (err) => {
+          clearTimeout(timer);
+          if (opSeq !== castOpSeq || activeCast !== sessionObj) return done({ ok: false, superseded: true });
+          if (err) return done(null);
+          sessionObj.lanUrl = relay.lanAudioUrl;
+          sessionObj.track = { title, artist, album, cover: relay.hiResCover || cover };
+          sessionObj.state = 'playing';
+          sessionObj.currentTime = 0;
+          emitStatusEvent({ type: 'castStatus', state: 'playing', currentTime: 0, activeCast: getPublicActiveCast() });
+          done({ ok: true, reusedSession: true, activeCast: getPublicActiveCast() });
+        });
+      } catch (_) {
+        clearTimeout(timer);
+        done(null);
+      }
+    });
+  }
+
+  return null;
+}
+
+async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio', artist = 'NESS', album = 'NESS Music', cover = '', contentType = '', currentTime = 0, serverToken = '' }) {
   const target = device || (deviceId ? discoveredDevices.get(deviceId) : null);
   if (!target) {
     return { ok: false, error: 'Perangkat Smart TV / Cast tidak ditemukan. Coba Pindai Ulang.' };
@@ -410,8 +610,20 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
     return { ok: false, error: 'Putar lagu terlebih dahulu sebelum melakukan Cast.' };
   }
 
+  const mySeq = ++castOpSeq;
+
+  // Fast path: if already connected to THIS exact Smart TV, swap the track directly on the live session!
+  if (activeCast && activeCast.device && activeCast.device.id === target.id && activeCast.protocol === target.protocol) {
+    const fast = await loadTrackOnActiveSession({ streamUrl, title, artist, album, cover, contentType, currentTime, serverToken, opSeq: mySeq });
+    if (fast && (fast.ok || fast.superseded)) {
+      return fast;
+    }
+  }
+
   await disconnectActiveCast();
+  if (mySeq !== castOpSeq) return { ok: false, superseded: true };
   const relay = await prepareRelayUrl({ streamUrl, coverUrl: cover, contentType, serverToken });
+  if (mySeq !== castOpSeq) return { ok: false, superseded: true };
 
   if (target.protocol === 'chromecast') {
     ensureCastDeps();
@@ -434,43 +646,55 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
       client.on('error', (err) => {
         clearTimeout(timer);
         try { client.close(); } catch (_) {}
+        if (activeCast && activeCast.client === client) {
+          activeCast = null;
+          emitStatusEvent({ type: 'castDisconnected', activeCast: null });
+        }
         done({ ok: false, error: err && err.message ? err.message : 'Gagal menyambung ke Chromecast' });
       });
 
       client.connect({ host: target.host, port: target.port || 8009 }, () => {
+        if (mySeq !== castOpSeq) {
+          clearTimeout(timer);
+          try { client.close(); } catch (_) {}
+          return done({ ok: false, superseded: true });
+        }
         client.launch(DefaultMediaReceiver, (launchErr, player) => {
+          if (mySeq !== castOpSeq) {
+            clearTimeout(timer);
+            try { client.close(); } catch (_) {}
+            return done({ ok: false, superseded: true });
+          }
           if (launchErr || !player) {
             clearTimeout(timer);
             try { client.close(); } catch (_) {}
             return done({ ok: false, error: (launchErr && launchErr.message) || 'Gagal membuka receiver di TV' });
           }
-          const media = {
-            contentId: relay.lanAudioUrl,
-            contentType: relay.contentType,
-            streamType: 'BUFFERED',
-            metadata: {
-              type: 3, // MusicTrackMediaMetadata
-              metadataType: 3,
-              title: String(title || 'NESS Audio'),
-              artist: String(artist || 'NESS'),
-              images: relay.lanArtUrl ? [{ url: relay.lanArtUrl }] : []
-            }
-          };
-          player.load(media, { autoplay: true, currentTime: Number(currentTime) || 0 }, (loadErr) => {
+          const media = buildChromecastMedia(relay, { title, artist, album });
+          player.load(media, { autoplay: true, currentTime: Math.max(0, Number(currentTime) || 0) }, (loadErr) => {
             clearTimeout(timer);
+            if (mySeq !== castOpSeq) {
+              try { client.close(); } catch (_) {}
+              return done({ ok: false, superseded: true });
+            }
             if (loadErr) {
               try { client.close(); } catch (_) {}
               return done({ ok: false, error: loadErr.message || 'TV menolak stream audio' });
             }
-            activeCast = {
+            const sessionObj = {
               device: target,
               protocol: 'chromecast',
               client,
               player,
               lanUrl: relay.lanAudioUrl,
-              track: { title, artist, cover },
-              state: 'playing'
+              track: { title, artist, album, cover: relay.hiResCover || cover },
+              state: 'playing',
+              currentTime: Math.max(0, Number(currentTime) || 0),
+              lastStatusAt: Date.now()
             };
+            activeCast = sessionObj;
+            attachChromecastPlayerEvents(sessionObj);
+            emitStatusEvent({ type: 'castStatus', state: 'playing', currentTime: sessionObj.currentTime, activeCast: getPublicActiveCast() });
             done({ ok: true, activeCast: getPublicActiveCast() });
           });
         });
@@ -498,11 +722,14 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
         metadata: {
           title: String(title || 'NESS Audio'),
           creator: String(artist || 'NESS'),
+          album: String(album || 'NESS Music'),
+          albumArtURI: relay.lanArtUrl || undefined,
           type: 'audio'
         }
       };
       client.load(relay.lanAudioUrl, opts, (err) => {
         clearTimeout(timer);
+        if (mySeq !== castOpSeq) return done({ ok: false, superseded: true });
         if (err) {
           return done({ ok: false, error: err.message || 'Smart TV DLNA gagal memuat audio' });
         }
@@ -512,9 +739,12 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
           client,
           player: client,
           lanUrl: relay.lanAudioUrl,
-          track: { title, artist, cover },
-          state: 'playing'
+          track: { title, artist, album, cover: relay.hiResCover || cover },
+          state: 'playing',
+          currentTime: 0,
+          lastStatusAt: Date.now()
         };
+        emitStatusEvent({ type: 'castStatus', state: 'playing', currentTime: 0, activeCast: getPublicActiveCast() });
         done({ ok: true, activeCast: getPublicActiveCast() });
       });
     });
@@ -523,9 +753,11 @@ async function connectAndCast({ deviceId, device, streamUrl, title = 'NESS Audio
   return { ok: false, error: 'Protokol Cast tidak dikenali.' };
 }
 
-async function controlCast({ action, value, streamUrl, title, artist, cover, contentType, currentTime, serverToken }) {
+async function controlCast({ action, value, streamUrl, title, artist, album, cover, contentType, currentTime, serverToken }) {
   if (action === 'stop' || action === 'disconnect') {
+    castOpSeq += 1;
     await disconnectActiveCast();
+    emitStatusEvent({ type: 'castDisconnected', activeCast: null });
     return { ok: true, activeCast: null };
   }
   if (!activeCast) return { ok: false, error: 'Tidak ada sesi Cast yang aktif.' };
@@ -536,6 +768,7 @@ async function controlCast({ action, value, streamUrl, title, artist, cover, con
       streamUrl,
       title,
       artist,
+      album,
       cover,
       contentType,
       currentTime: Number(currentTime) || 0,
@@ -627,5 +860,7 @@ module.exports = {
   disconnectActiveCast,
   getStatus,
   shutdown,
-  guessContentType
+  guessContentType,
+  upgradeCastArtworkUrl,
+  setStatusListener
 };

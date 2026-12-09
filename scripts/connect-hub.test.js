@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 
 const { generateQrMatrix, renderQrSvg } = require('../src/shared/qr-svg');
 const { createConnectHub, encodeWsText, parseWsFrames, isPrivateOrBlockedIp } = require('../src/server/connect-hub');
+const { upgradeCastArtworkUrl } = require('../src/server/cast-manager');
 
 function makeMaskedClientFrame(text) {
   const payload = Buffer.from(text, 'utf8');
@@ -317,5 +318,101 @@ test('isPrivateOrBlockedIp blocks IPv4 private, loopback, CGNAT, and IPv6 loopba
   const allowed = ['8.8.8.8', '1.1.1.1', '142.250.190.78', '2606:4700:4700::1111'];
   for (const ip of allowed) {
     assert.equal(isPrivateOrBlockedIp(ip), false, `Expected ${ip} to be allowed`);
+  }
+});
+
+test('NESS Connect v1.2 exclusive single-output switcher, LAN playlists API, /tv display, and Cast Hi-Res artwork', async () => {
+  assert.match(upgradeCastArtworkUrl('https://lh3.googleusercontent.com/abc=w120-h120-l90-rj'), /=w1000-h1000/);
+  assert.match(upgradeCastArtworkUrl('https://i.ytimg.com/vi/xyz12345678/hqdefault.jpg'), /sddefault\.jpg$/);
+  assert.match(upgradeCastArtworkUrl('https://i1.sndcdn.com/artworks-1-large.jpg'), /-t500x500\.jpg$/);
+
+  let castActive = true;
+  let stopCount = 0;
+  const mockCastManager = {
+    getStatus: () => ({
+      activeCast: castActive ? { device: { id: 'tv1', name: 'TV Ruang Tamu' }, protocol: 'chromecast' } : null
+    }),
+    controlCast: async ({ action }) => {
+      if (action === 'stop') { castActive = false; stopCount += 1; }
+      return { ok: true };
+    },
+    setStatusListener: () => {}
+  };
+
+  const hub = createConnectHub({
+    getInternalPort: () => 38479,
+    getServerToken: () => 'tok-test',
+    castManager: mockCastManager
+  });
+
+  const info = await hub.start(0);
+  try {
+    assert.ok(info.tvUrl && info.tvUrl.endsWith('/tv'));
+    const tvHtmlRes = await httpJson(info.port, 'GET', '/tv');
+    assert.equal(tvHtmlRes.status, 200);
+    assert.ok(String(tvHtmlRes.raw || '').includes('NESS TV Display'));
+
+    const paired = await httpJson(info.port, 'POST', '/connect/pair', { pin: info.pin, deviceName: 'Pixel 8' });
+    assert.equal(paired.status, 200);
+    const tok = paired.body.sessionToken;
+    const clientId = paired.body.clientId;
+
+    // Push playlists + streamUrl from Desktop
+    hub.updateDesktopState({
+      streamUrl: 'http://127.0.0.1:38479/api/local-track?id=abc',
+      playlists: [
+        {
+          id: 'pl_intermood',
+          name: 'InterMood',
+          tracks: [
+            { id: 't1', title: 'Hati-Hati di Jalan', artist: 'Tulus', duration: 242, platform: 'ytmusic' },
+            { id: 't2', title: 'Yellow', artist: 'Coldplay', duration: 267, platform: 'spotify' }
+          ]
+        }
+      ]
+    });
+
+    // 1. LAN playlists list & detail work cleanly
+    const plsRes = await httpJson(info.port, 'GET', '/connect/playlists', null, { 'x-ness-connect-token': tok });
+    assert.equal(plsRes.status, 200);
+    assert.equal(plsRes.body.playlists.length, 1);
+    assert.equal(plsRes.body.playlists[0].name, 'InterMood');
+    assert.equal(plsRes.body.playlists[0].trackCount, 2);
+
+    const detailRes = await httpJson(info.port, 'GET', '/connect/playlists/pl_intermood', null, { 'x-ness-connect-token': tok });
+    assert.equal(detailRes.status, 200);
+    assert.equal(detailRes.body.playlist.tracks.length, 2);
+    assert.equal(detailRes.body.playlist.tracks[1].title, 'Yellow');
+
+    // 2. Exclusive Single-Output: switching to 'phone' stops Smart TV Cast & assigns audioOwnerClientId
+    const desktopEvts = [];
+    hub.attachDesktopEventStream({ on: () => {} }, {
+      writeHead: () => {},
+      write: (c) => {
+        const s = String(c || '').replace(/^data:\s*/, '').trim();
+        if (s) { try { desktopEvts.push(JSON.parse(s)); } catch (_) {} }
+      }
+    });
+
+    const toPhone = await httpJson(info.port, 'POST', '/connect/command', { action: 'setOutputTarget', target: 'phone' }, { 'x-ness-connect-token': tok });
+    assert.equal(toPhone.status, 200);
+    assert.equal(toPhone.body.activeTarget, 'phone');
+    assert.equal(stopCount, 1, 'Switching to phone must stop active Smart TV Cast');
+    const stPhone = await httpJson(info.port, 'GET', '/connect/state', null, { 'x-ness-connect-token': tok });
+    assert.equal(stPhone.body.selfClientId, clientId);
+    assert.equal(stPhone.body.state.activeTarget, 'phone');
+    assert.equal(stPhone.body.state.audioOwnerClientId, clientId);
+    assert.ok(desktopEvts.some((e) => e.type === 'outputTargetChanged' && e.target === 'phone' && e.clientId === clientId));
+
+    // 3. Switching back to 'desktop' releases phone audio cleanly
+    const toPc = await httpJson(info.port, 'POST', '/connect/command', { action: 'setOutputTarget', target: 'desktop' }, { 'x-ness-connect-token': tok });
+    assert.equal(toPc.status, 200);
+    assert.equal(toPc.body.activeTarget, 'desktop');
+    const stPc = await httpJson(info.port, 'GET', '/connect/state', null, { 'x-ness-connect-token': tok });
+    assert.equal(stPc.body.state.activeTarget, 'desktop');
+    assert.equal(stPc.body.state.audioOwnerClientId, null);
+    assert.ok(desktopEvts.some((e) => e.type === 'outputTargetChanged' && e.target === 'desktop'));
+  } finally {
+    await hub.stop();
   }
 });

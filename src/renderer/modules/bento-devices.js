@@ -23,7 +23,7 @@
 
   const devState = {
     open: false,
-    tab: 'local', // 'local' | 'bluetooth' | 'cast'
+    tab: 'local', // 'local' | 'bluetooth' | 'cast' | 'remote'
     activeOutputDeviceId: 'default',
     activeOutputLabel: 'Default Sistem',
     btPaired: [],
@@ -33,8 +33,58 @@
     castDevices: [],
     castLoading: false,
     activeCast: null,
+    remoteAudioOwner: null, // { id, name } when a phone owns exclusive audio
     lanIp: ''
   };
+
+  let castLoadSeq = 0;
+  let lastCastSrc = '';
+  let staleSrcBeforeTrackSwitch = '';
+  let castSwitchingUntil = 0;
+  let suppressCastEchoUntil = 0;
+  let castVolTimer = 0;
+
+  function markExternalControlEcho(ms = 800) {
+    suppressCastEchoUntil = Math.max(suppressCastEchoUntil, Date.now() + ms);
+  }
+
+  function syncExclusiveDesktopMute() {
+    const shouldSilenceLaptop = Boolean((devState.activeCast && devState.activeCast.device) || devState.remoteAudioOwner);
+    const audio = deps.getAudioEl();
+    if (window.audioEngine && typeof window.audioEngine.setExternalOutputMuted === 'function') {
+      try { window.audioEngine.setExternalOutputMuted(shouldSilenceLaptop); } catch (_) {}
+    }
+    if (audio) {
+      try {
+        if (shouldSilenceLaptop) {
+          audio.muted = true;
+        } else {
+          const userMuted = Boolean((window.state && window.state.isMuted) || (window.audioEngine && window.audioEngine.isMuted));
+          audio.muted = (window.audioEngine && window.audioEngine.graphInitialized) ? false : userMuted;
+        }
+      } catch (_) {}
+    }
+  }
+
+  function forwardVolumeToCast(vol) {
+    if (!devState.activeCast || !devState.activeCast.device) return;
+    if (Date.now() < suppressCastEchoUntil) return;
+    const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+    clearTimeout(castVolTimer);
+    castVolTimer = setTimeout(() => {
+      sendCastControl('volume', clamped).catch(() => {});
+    }, 90);
+  }
+
+  function setRemoteAudioOwner(owner) {
+    devState.remoteAudioOwner = (owner && owner.id) ? { id: owner.id, name: owner.name || 'HP Remote' } : null;
+    syncExclusiveDesktopMute();
+    updateTriggerBadge();
+    renderCastList();
+    if (devState.open && devState.tab === 'local') {
+      refreshLocalOutputs().catch(() => {});
+    }
+  }
 
   let deps = {
     apiUrl: async (p) => `http://127.0.0.1:${(window.state && window.state.serverPort) || (typeof window.getNessServerPort === 'function' ? window.getNessServerPort() : 38479)}${p}`,
@@ -67,15 +117,18 @@
     const btn = document.getElementById('bottom-btn-devices');
     const sub = document.getElementById('bento-devices-active-sub');
     const isCasting = Boolean(devState.activeCast && devState.activeCast.device);
-    const isExternal = isCasting || (devState.activeOutputDeviceId && devState.activeOutputDeviceId !== 'default');
+    const isPhoneAudio = Boolean(!isCasting && devState.remoteAudioOwner);
+    const isExternal = isCasting || isPhoneAudio || (devState.activeOutputDeviceId && devState.activeOutputDeviceId !== 'default');
     const label = isCasting
-      ? `Cast: ${devState.activeCast.device.name}`
-      : `Output: ${devState.activeOutputLabel}`;
+      ? `TV: ${devState.activeCast.device.name} (Laptop diam)`
+      : (isPhoneAudio
+        ? `HP: ${devState.remoteAudioOwner.name} (Laptop diam)`
+        : `Output: ${devState.activeOutputLabel}`);
     if (btn) {
       btn.classList.toggle('has-external-device', isExternal);
       btn.title = isExternal
         ? `${label} · Klik untuk kelola perangkat`
-        : 'Hubungkan ke TV / Bluetooth / Speaker';
+        : 'Hubungkan ke TV / Bluetooth / Speaker / Remote HP';
     }
     if (sub) sub.textContent = label;
   }
@@ -120,6 +173,17 @@
   }
 
   async function selectLocalAudioOutput(deviceId, label) {
+    // Reclaim exclusive audio output back to Laptop if TV Cast or Phone Audio was active
+    if (devState.activeCast && devState.activeCast.device) {
+      await sendCastControl('stop');
+    }
+    if (devState.remoteAudioOwner) {
+      devState.remoteAudioOwner = null;
+      syncExclusiveDesktopMute();
+      if (window.NessConnect && typeof window.NessConnect.reclaimDesktopOutput === 'function') {
+        window.NessConnect.reclaimDesktopOutput();
+      }
+    }
     const targetId = (!deviceId || deviceId === 'default') ? 'default' : deviceId;
     try {
       if (typeof window.applyAudioOutputDevice === 'function') {
@@ -136,6 +200,7 @@
     } catch (_) {}
     devState.activeOutputDeviceId = targetId;
     devState.activeOutputLabel = label || 'Default Sistem';
+    syncExclusiveDesktopMute();
     updateTriggerBadge();
     deps.showToast(`Audio dialihkan ke ${devState.activeOutputLabel}`);
     await refreshLocalOutputs();
@@ -383,20 +448,44 @@
 
     if (bannerEl) {
       if (devState.activeCast && devState.activeCast.device) {
+        const cTrack = devState.activeCast.track || deps.getActiveTrack() || {};
+        const artSrc = cTrack.cover || cTrack.thumbnail || '';
+        const isPaused = devState.activeCast.state === 'paused';
         bannerEl.style.display = 'flex';
         bannerEl.innerHTML = `
+          ${artSrc ? `<img class="bento-cast-banner-art" src="${esc(artSrc)}" alt="" />` : `<div class="bento-cast-banner-art bento-cast-banner-art-ph">${ICONS.tv}</div>`}
           <div class="bento-cast-banner-info">
-            <strong>Casting ke ${esc(devState.activeCast.device.name)}</strong>
-            <small>${esc(devState.activeCast.protocol.toUpperCase())} · ${esc((devState.activeCast.track && devState.activeCast.track.title) || 'Aktif')}</small>
+            <div class="bento-cast-banner-head">
+              <span class="bento-cast-live-dot ${isPaused ? 'is-paused' : ''}"></span>
+              <strong>${esc(devState.activeCast.device.name)}</strong>
+            </div>
+            <small>${esc(cTrack.title || 'Aktif')} · ${isPaused ? 'Dijeda' : 'Memutar di TV'} (Laptop diam)</small>
           </div>
-          <button type="button" class="bento-dev-inline-action is-danger" id="bento-cast-disconnect-btn">Putus</button>
+          <div class="bento-cast-banner-actions">
+            <button type="button" class="bento-dev-inline-action" id="bento-cast-toggle-btn">${isPaused ? 'Putar' : 'Jeda'}</button>
+            <button type="button" class="bento-dev-inline-action is-danger" id="bento-cast-disconnect-btn">Ke PC</button>
+          </div>
         `;
+        const togBtn = bannerEl.querySelector('#bento-cast-toggle-btn');
+        if (togBtn) {
+          togBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const audio = deps.getAudioEl();
+            const nextAct = isPaused ? 'play' : 'pause';
+            await sendCastControl(nextAct);
+            markExternalControlEcho(700);
+            if (audio) {
+              if (nextAct === 'pause' && !audio.paused) audio.pause();
+              else if (nextAct === 'play' && audio.paused) audio.play().catch(() => {});
+            }
+          });
+        }
         const discBtn = bannerEl.querySelector('#bento-cast-disconnect-btn');
         if (discBtn) {
           discBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
             await sendCastControl('stop');
-            deps.showToast('Sesi Cast ke Smart TV diputus.');
+            deps.showToast('Audio dikembalikan ke Laptop');
           });
         }
       } else {
@@ -473,44 +562,78 @@
     renderCastList();
   }
 
-  async function castActiveTrackToDevice(device) {
+  async function castActiveTrackToDevice(device, opts = {}) {
     const audio = deps.getAudioEl();
     const track = deps.getActiveTrack();
-    const streamUrl = (audio && audio.currentSrc) || (audio && audio.getAttribute('src')) || '';
+    const streamUrl = opts.streamUrl || (audio && audio.currentSrc) || (audio && audio.getAttribute('src')) || '';
     if (!streamUrl) {
       deps.showToast('Putar sebuah lagu dulu agar bisa di-Cast ke Smart TV.');
       return;
     }
+    const mySeq = ++castLoadSeq;
+    lastCastSrc = streamUrl;
+    const isSameActiveDevice = Boolean(devState.activeCast && devState.activeCast.device && devState.activeCast.device.id === device.id);
+    const startSec = Number.isFinite(Number(opts.currentTime))
+      ? Math.max(0, Number(opts.currentTime))
+      : ((audio && Number.isFinite(audio.currentTime)) ? audio.currentTime : 0);
+
+    // Silence Laptop IMMEDIATELY (exclusive output) so Laptop and TV NEVER play at the same time
+    devState.remoteAudioOwner = null;
+    if (!devState.activeCast) {
+      devState.activeCast = { device, protocol: device.protocol, track, state: 'playing' };
+    }
+    syncExclusiveDesktopMute();
+
+    const payload = {
+      deviceId: device.id,
+      device,
+      streamUrl,
+      title: (track && track.title) || 'NESS Audio',
+      artist: (track && track.artist) || 'NESS',
+      album: (track && track.album) || 'NESS Music',
+      cover: (track && (track.cover || track.thumbnail)) || '',
+      currentTime: startSec
+    };
+
     try {
-      const r = await fetch(await deps.apiUrl('/api/cast/connect'), {
+      const endpoint = isSameActiveDevice ? '/api/cast/control' : '/api/cast/connect';
+      const bodyObj = isSameActiveDevice ? Object.assign({ action: 'load' }, payload) : payload;
+      const r = await fetch(await deps.apiUrl(endpoint), {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({
-          deviceId: device.id,
-          device,
-          streamUrl,
-          title: (track && track.title) || 'NESS Audio',
-          artist: (track && track.artist) || 'NESS',
-          cover: (track && (track.cover || track.thumbnail)) || '',
-          currentTime: (audio && Number.isFinite(audio.currentTime)) ? audio.currentTime : 0
-        })
+        body: JSON.stringify(bodyObj)
       });
       const d = await r.json();
+      if (mySeq !== castLoadSeq) return; // superseded by a newer song click
       if (d && d.ok) {
-        devState.activeCast = d.activeCast || { device, protocol: device.protocol, track };
-        if (audio && !audio.paused) {
-          try { audio.muted = true; } catch (_) {}
-        }
+        castSwitchingUntil = 0;
+        devState.activeCast = d.activeCast || { device, protocol: device.protocol, track, state: 'playing' };
+        syncExclusiveDesktopMute();
         updateTriggerBadge();
         renderCastList();
         if (window.NessConnect && typeof window.NessConnect.scheduleStatePush === 'function') {
-          window.NessConnect.scheduleStatePush(120);
+          window.NessConnect.scheduleStatePush(100);
         }
-        deps.showToast(`Memutar di ${device.name}`);
-      } else {
+        if (!opts.silentToast) {
+          deps.showToast(`Memutar di ${device.name}`);
+        }
+      } else if (!d || !d.superseded) {
+        if (!isSameActiveDevice) {
+          devState.activeCast = null;
+          syncExclusiveDesktopMute();
+          updateTriggerBadge();
+          renderCastList();
+        }
         deps.showToast((d && d.error) || `Gagal Cast ke ${device.name}`);
       }
     } catch (_) {
+      if (mySeq !== castLoadSeq) return;
+      if (!isSameActiveDevice) {
+        devState.activeCast = null;
+        syncExclusiveDesktopMute();
+        updateTriggerBadge();
+        renderCastList();
+      }
       deps.showToast(`Gagal menghubungi ${device.name}`);
     }
   }
@@ -518,6 +641,10 @@
   async function sendCastControl(action, value) {
     if (!devState.activeCast && action !== 'stop') return;
     try {
+      if (action === 'stop') {
+        castLoadSeq += 1;
+        lastCastSrc = '';
+      }
       const r = await fetch(await deps.apiUrl('/api/cast/control'), {
         method: 'POST',
         headers: authHeaders(),
@@ -526,15 +653,17 @@
       const d = await r.json();
       if (action === 'stop') {
         devState.activeCast = null;
-        const audio = deps.getAudioEl();
-        if (audio) audio.muted = false;
+        syncExclusiveDesktopMute();
       } else if (d && d.activeCast) {
         devState.activeCast = d.activeCast;
+      } else if (devState.activeCast) {
+        if (action === 'pause') devState.activeCast.state = 'paused';
+        else if (action === 'play') devState.activeCast.state = 'playing';
       }
       updateTriggerBadge();
       renderCastList();
       if (window.NessConnect && typeof window.NessConnect.scheduleStatePush === 'function') {
-        window.NessConnect.scheduleStatePush(120);
+        window.NessConnect.scheduleStatePush(100);
       }
     } catch (_) {}
   }
@@ -542,10 +671,11 @@
   function syncExternalCastState(nextState) {
     if (nextState === null) {
       devState.activeCast = null;
-      const audio = deps.getAudioEl();
-      if (audio) audio.muted = false;
+      lastCastSrc = '';
+      syncExclusiveDesktopMute();
     } else if (devState.activeCast && typeof nextState === 'string') {
       devState.activeCast.state = nextState;
+      syncExclusiveDesktopMute();
     }
     updateTriggerBadge();
     renderCastList();
@@ -654,26 +784,59 @@
       });
     }
 
-    // Auto-sync track switches & play/pause to an active Smart TV Cast session
+    // Auto-sync track switches, play/pause & seek cleanly to an active Smart TV Cast session
     const audioEl = deps.getAudioEl();
     if (audioEl && !audioEl.__nessDevicesBound) {
       audioEl.__nessDevicesBound = true;
-      let lastCastSrc = '';
-      audioEl.addEventListener('loadedmetadata', () => {
+      const pushNewTrackToCast = () => {
         if (!devState.activeCast || !devState.activeCast.device) return;
         const src = audioEl.currentSrc || audioEl.getAttribute('src') || '';
         if (!src || src === lastCastSrc) return;
-        lastCastSrc = src;
-        castActiveTrackToDevice(devState.activeCast.device).catch(() => {});
+        // Guard: never send the previous song's still-loaded stream URL while the new song is resolving!
+        if (staleSrcBeforeTrackSwitch && src === staleSrcBeforeTrackSwitch) return;
+        staleSrcBeforeTrackSwitch = '';
+        castSwitchingUntil = Date.now() + 2600;
+        syncExclusiveDesktopMute();
+        castActiveTrackToDevice(devState.activeCast.device, {
+          streamUrl: src,
+          currentTime: 0,
+          silentToast: true
+        }).catch(() => {});
+      };
+
+      window.addEventListener('ness-track-changed', () => {
+        if (!devState.activeCast || !devState.activeCast.device) return;
+        // Prevent the HTML5 <audio> internal pause during src swap from pausing the TV,
+        // and block any stale re-cast of the old song's URL while the new song resolves.
+        castSwitchingUntil = Date.now() + 3500;
+        staleSrcBeforeTrackSwitch = audioEl.currentSrc || audioEl.getAttribute('src') || '';
+        lastCastSrc = '';
+        syncExclusiveDesktopMute();
       });
+
+      audioEl.addEventListener('loadstart', pushNewTrackToCast);
+      audioEl.addEventListener('loadedmetadata', pushNewTrackToCast);
+
       audioEl.addEventListener('pause', () => {
-        if (devState.activeCast && devState.activeCast.state === 'playing') {
-          sendCastControl('pause').catch(() => {});
-        }
+        if (!devState.activeCast || !devState.activeCast.device) return;
+        if (Date.now() < suppressCastEchoUntil || Date.now() < castSwitchingUntil) return;
+        if (audioEl.ended) return;
+        sendCastControl('pause').catch(() => {});
       });
+
       audioEl.addEventListener('play', () => {
-        if (devState.activeCast && devState.activeCast.state === 'paused') {
-          sendCastControl('play').catch(() => {});
+        syncExclusiveDesktopMute();
+        if (!devState.activeCast || !devState.activeCast.device) return;
+        if (Date.now() < suppressCastEchoUntil || Date.now() < castSwitchingUntil) return;
+        sendCastControl('play').catch(() => {});
+      });
+
+      audioEl.addEventListener('seeked', () => {
+        if (!devState.activeCast || !devState.activeCast.device) return;
+        if (Date.now() < suppressCastEchoUntil || Date.now() < castSwitchingUntil) return;
+        const pos = Number(audioEl.currentTime);
+        if (Number.isFinite(pos) && pos >= 0) {
+          sendCastControl('seek', pos).catch(() => {});
         }
       });
     }
@@ -701,6 +864,10 @@
     castToDeviceById,
     syncExternalCastState,
     sendCastControl,
+    forwardVolumeToCast,
+    markExternalControlEcho,
+    setRemoteAudioOwner,
+    syncExclusiveDesktopMute,
     getState: () => ({
       open: devState.open,
       tab: devState.tab,
@@ -710,6 +877,7 @@
       btNearbyCount: devState.btNearby.length,
       castCount: devState.castDevices.length,
       activeCast: devState.activeCast,
+      remoteAudioOwner: devState.remoteAudioOwner,
       rowCount: document.querySelectorAll('#bento-devices-list .bento-device-row').length
     })
   };

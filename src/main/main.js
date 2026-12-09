@@ -42,6 +42,12 @@ function resolveAppIconPath() {
 function encryptAccount(dataObj) {
   const jsonStr = typeof dataObj === 'string' ? dataObj : JSON.stringify(dataObj);
   const compressed = zlib.deflateRawSync(Buffer.from(jsonStr, 'utf8'));
+  try {
+    if (safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable()) {
+      const sealed = safeStorage.encryptString(compressed.toString('base64'));
+      return Buffer.concat([Buffer.from('RFAS'), sealed]);
+    }
+  } catch (_) {}
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', RFACC_KEY, iv);
   const encrypted = Buffer.concat([cipher.update(compressed), cipher.final()]);
@@ -51,8 +57,17 @@ function encryptAccount(dataObj) {
 }
 
 function decryptAccount(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length < 32) throw new Error('Invalid account file');
-  if (buffer.subarray(0, 4).toString('utf8') !== 'RFAC') throw new Error('Invalid file header');
+  if (!Buffer.isBuffer(buffer) || buffer.length < 16) throw new Error('Invalid account file');
+  const magic = buffer.subarray(0, 4).toString('utf8');
+  if (magic === 'RFAS') {
+    if (!safeStorage || typeof safeStorage.decryptString !== 'function') {
+      throw new Error('OS safeStorage unavailable');
+    }
+    const b64 = safeStorage.decryptString(buffer.subarray(4));
+    const decompressed = zlib.inflateRawSync(Buffer.from(b64, 'base64'));
+    return JSON.parse(decompressed.toString('utf8'));
+  }
+  if (buffer.length < 32 || magic !== 'RFAC') throw new Error('Invalid file header');
   const iv = buffer.subarray(4, 16);
   const tag = buffer.subarray(16, 32);
   const encrypted = buffer.subarray(32);
@@ -127,18 +142,24 @@ app.commandLine.appendSwitch('disable-speech-api');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384 --expose-gc');
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 
+let activeMainWindowRef = null;
+
 function performAppMemoryTrim() {
   try {
     if (global.gc) global.gc();
   } catch (_) {}
   try {
-    if (typeof mainWindow !== 'undefined' && mainWindow && !mainWindow.isDestroyed() && (!mainWindow.isVisible() || mainWindow.isMinimized())) {
-      mainWindow.webContents.executeJavaScript('if (typeof window.gc === "function") window.gc();', true).catch(() => {});
+    const win = activeMainWindowRef;
+    if (win && !win.isDestroyed() && (!win.isVisible() || win.isMinimized())) {
+      win.webContents.executeJavaScript(
+        'if (window.electronAPI && window.electronAPI.clearWebFrameCache) window.electronAPI.clearWebFrameCache(); if (typeof window.gc === "function") window.gc();',
+        true
+      ).catch(() => {});
     }
   } catch (_) {}
 }
 
-setInterval(performAppMemoryTrim, 180000);
+setInterval(performAppMemoryTrim, 180000).unref();
 app.on('ready', () => {
   const cleanUA = (app.userAgentFallback || '').replace(/\s*Electron\/[^\s]+/gi, '').replace(/\s*riff\/[^\s]+/gi, '');
   if (cleanUA) app.userAgentFallback = cleanUA;
@@ -234,18 +255,76 @@ function runGUI() {
     return null;
   }
 
+  const STORAGE_BACKUP_DIR = path.join(app.getPath('userData'), 'backups');
+  const MAX_STORAGE_BACKUPS = 5;
+  const AUTO_BACKUP_INTERVAL_MS = 30 * 60 * 1000;
+  let lastAutoBackupAt = 0;
+  let storageWriteChain = Promise.resolve();
+
+  function formatBackupStamp(d = new Date()) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+
+  async function writeStorageBackupAsync(jsonStr, force = false) {
+    if (!jsonStr || jsonStr.length < 4) return null;
+    const now = Date.now();
+    if (!force && (now - lastAutoBackupAt) < AUTO_BACKUP_INTERVAL_MS) return null;
+    lastAutoBackupAt = now;
+    try {
+      await fs.promises.mkdir(STORAGE_BACKUP_DIR, { recursive: true });
+      const fileName = `storage-${formatBackupStamp(new Date(now))}.json`;
+      const dest = path.join(STORAGE_BACKUP_DIR, fileName);
+      const tmp = dest + '.tmp';
+      await fs.promises.writeFile(tmp, jsonStr, 'utf8');
+      await fs.promises.rename(tmp, dest);
+      const entries = (await fs.promises.readdir(STORAGE_BACKUP_DIR))
+        .filter((f) => /^storage-\d{8}-\d{6}\.json$/.test(f))
+        .sort();
+      while (entries.length > MAX_STORAGE_BACKUPS) {
+        const oldest = entries.shift();
+        if (oldest) await fs.promises.unlink(path.join(STORAGE_BACKUP_DIR, oldest)).catch(() => {});
+      }
+      return dest;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function writeStorageDiskSync(data) {
     if (!data || typeof data !== 'object') return;
     const file = getActiveStorageFile();
-    const tmpFile = file + '.tmp';
+    const tmpFile = `${file}.${process.pid}.tmp`;
+    const serialized = JSON.stringify(data);
     try {
-      fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
+      fs.writeFileSync(tmpFile, serialized, 'utf8');
       fs.renameSync(tmpFile, file);
     } catch (_) {
+      try { fs.unlinkSync(tmpFile); } catch (_) {}
       try {
-        fs.writeFileSync(FALLBACK_STORAGE_FILE, JSON.stringify(data, null, 2), 'utf8');
+        fs.writeFileSync(FALLBACK_STORAGE_FILE, serialized, 'utf8');
       } catch (_) {}
     }
+  }
+
+  function writeStorageDiskAsync(data) {
+    if (!data || typeof data !== 'object') return Promise.resolve();
+    const file = getActiveStorageFile();
+    const serialized = JSON.stringify(data);
+    storageWriteChain = storageWriteChain.then(async () => {
+      const tmpFile = `${file}.${process.pid}.tmp`;
+      try {
+        await fs.promises.writeFile(tmpFile, serialized, 'utf8');
+        await fs.promises.rename(tmpFile, file);
+      } catch (_) {
+        await fs.promises.unlink(tmpFile).catch(() => {});
+        try {
+          await fs.promises.writeFile(FALLBACK_STORAGE_FILE, serialized, 'utf8');
+        } catch (_) {}
+      }
+      await writeStorageBackupAsync(serialized, false);
+    }).catch(() => {});
+    return storageWriteChain;
   }
 
   let storageFlushTimer = null;
@@ -264,8 +343,8 @@ function runGUI() {
     storageFlushTimer = setTimeout(() => {
       storageFlushTimer = null;
       storageDirty = false;
-      writeStorageDiskSync(latestStorageSnapshot);
-    }, 250);
+      writeStorageDiskAsync(latestStorageSnapshot);
+    }, 320);
   });
 
   ipcMain.on('storage-save-sync', (event, data) => {
@@ -276,6 +355,34 @@ function runGUI() {
       writeStorageDiskSync(latestStorageSnapshot);
     }
     event.returnValue = true;
+  });
+
+  ipcMain.handle('storage-backup-now', async () => {
+    const snap = latestStorageSnapshot || readStorageDiskSync();
+    if (!snap) return { ok: false, error: 'Belum ada data storage untuk dicadangkan.' };
+    const saved = await writeStorageBackupAsync(JSON.stringify(snap), true);
+    if (!saved) return { ok: false, error: 'Gagal menulis file cadangan.' };
+    return { ok: true, path: saved, dir: STORAGE_BACKUP_DIR };
+  });
+
+  ipcMain.handle('storage-list-backups', async () => {
+    try {
+      if (!fs.existsSync(STORAGE_BACKUP_DIR)) return { ok: true, dir: STORAGE_BACKUP_DIR, backups: [] };
+      const names = (await fs.promises.readdir(STORAGE_BACKUP_DIR))
+        .filter((f) => /^storage-\d{8}-\d{6}\.json$/.test(f))
+        .sort()
+        .reverse();
+      const backups = [];
+      for (const name of names) {
+        try {
+          const st = await fs.promises.stat(path.join(STORAGE_BACKUP_DIR, name));
+          backups.push({ name, size: st.size, mtimeMs: st.mtimeMs });
+        } catch (_) {}
+      }
+      return { ok: true, dir: STORAGE_BACKUP_DIR, backups };
+    } catch (err) {
+      return { ok: false, dir: STORAGE_BACKUP_DIR, backups: [], error: err.message };
+    }
   });
 
   app.on('before-quit', () => {
@@ -298,23 +405,19 @@ function runGUI() {
     return null;
   });
 
+  let cacheWriteChain = Promise.resolve();
   ipcMain.on('cache-write', (event, data) => {
     if (!data || typeof data !== 'object') return;
-    const tmp = CACHE_FILE + '.tmp';
-    try {
-      fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
-      fs.renameSync(tmp, CACHE_FILE);
-    } catch (_) {
-      try { fs.unlinkSync(tmp); } catch (_) {}
-    }
-  });
-
-  app.on('before-quit', () => {
-    if (storageFlushTimer) {
-      clearTimeout(storageFlushTimer);
-      storageFlushTimer = null;
-      if (latestStorageSnapshot) writeStorageDiskSync(latestStorageSnapshot);
-    }
+    const serialized = JSON.stringify(data);
+    cacheWriteChain = cacheWriteChain.then(async () => {
+      const tmp = `${CACHE_FILE}.${process.pid}.tmp`;
+      try {
+        await fs.promises.writeFile(tmp, serialized, 'utf8');
+        await fs.promises.rename(tmp, CACHE_FILE);
+      } catch (_) {
+        await fs.promises.unlink(tmp).catch(() => {});
+      }
+    }).catch(() => {});
   });
 
   function readWindowState() {
@@ -443,6 +546,10 @@ function runGUI() {
     if (savedState?.isMaximized) {
       mainWindow.maximize();
     }
+    activeMainWindowRef = mainWindow;
+    mainWindow.on('closed', () => {
+      if (activeMainWindowRef === mainWindow) activeMainWindowRef = null;
+    });
 
     // Zero-glitch boot gate: wait for BOTH ready-to-show AND NESS Bento UI ready IPC (with 2.6s failsafe)
     let readyToShowFired = false;

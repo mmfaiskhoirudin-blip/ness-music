@@ -18,6 +18,7 @@
     sseSeq: 0,
     pushTimer: 0,
     heartbeatTimer: 0,
+    lastPlaylistsSig: '',
     mounted: false
   };
 
@@ -49,7 +50,30 @@
     return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function buildDesktopSnapshot() {
+  function readLocalPlaylistsSnapshot() {
+    let raw = (window.state && Array.isArray(window.state.playlists)) ? window.state.playlists : null;
+    if (!raw || raw.length === 0) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('devsize_playlists') || '[]');
+        if (Array.isArray(parsed)) raw = parsed;
+      } catch (_) {}
+    }
+    if (!Array.isArray(raw)) return [];
+    const canon = window.NessCanonicalTrack;
+    return raw.slice(0, 60).map((pl, idx) => {
+      const tracks = Array.isArray(pl.tracks)
+        ? pl.tracks.slice(0, 400).map((t) => (canon ? canon.toCanonicalTrack(t) : t)).filter(Boolean)
+        : [];
+      return {
+        id: String(pl.id || `pl_${idx}`),
+        name: String(pl.name || 'Playlist'),
+        cover: String(pl.cover || pl.customCover || (tracks[0] && tracks[0].thumbnail) || ''),
+        tracks
+      };
+    });
+  }
+
+  function buildDesktopSnapshot(opts = {}) {
     const audio = deps.getAudioEl();
     const bs = (typeof deps.getBentoState === 'function' ? deps.getBentoState() : {}) || {};
     const rawTrack = bs.activeTrack || (window.state && window.state.currentTrack) || null;
@@ -69,10 +93,12 @@
     const liveVolume = Number.isFinite(sliderVol)
       ? Math.max(0, Math.min(1, sliderVol))
       : (audio ? Number(audio.volume) : 0.85);
-    const liveMuted = Boolean((window.state && window.state.isMuted) || (window.audioEngine && window.audioEngine.isMuted) || (audio && audio.muted));
+    const liveMuted = Boolean((window.state && window.state.isMuted) || (window.audioEngine && window.audioEngine.isMuted));
+    const liveStreamUrl = (audio && (audio.currentSrc || audio.getAttribute('src'))) || '';
 
-    return {
+    const payload = {
       track,
+      streamUrl: liveStreamUrl,
       isPlaying: Boolean(audio && !audio.paused && !audio.ended),
       positionMs: posMs,
       durationMs: durMs,
@@ -93,19 +119,36 @@
         lines: Array.isArray(bs.lyricsLines) ? bs.lyricsLines : []
       }
     };
+
+    if (opts.activeOutput) {
+      payload.activeOutput = opts.activeOutput;
+    }
+
+    const pls = readLocalPlaylistsSnapshot();
+    const plSig = pls.map((p) => `${p.id}:${p.name}:${p.tracks.length}`).join('|');
+    if (opts.forcePlaylists || plSig !== state.lastPlaylistsSig) {
+      state.lastPlaylistsSig = plSig;
+      payload.playlists = pls;
+    }
+
+    return payload;
   }
 
-  async function pushStateNow() {
+  async function pushStateNow(opts = {}) {
     if (!state.enabled) return;
     try {
       const url = await deps.apiUrl('/api/connect/state');
-      const payload = buildDesktopSnapshot();
+      const payload = buildDesktopSnapshot(opts);
       await fetch(url, {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify(payload)
       });
     } catch (_) {}
+  }
+
+  function reclaimDesktopOutput() {
+    pushStateNow({ activeOutput: 'desktop' }).catch(() => {});
   }
 
   function scheduleStatePush(delayMs = 120) {
@@ -125,6 +168,43 @@
       renderRemotePane();
       deps.onClientsChanged(state.clients);
       syncHeartbeat();
+      return;
+    }
+
+    if (evt.type === 'outputTargetChanged') {
+      if (window.NessDevices && typeof window.NessDevices.setRemoteAudioOwner === 'function') {
+        if (evt.target === 'phone' && evt.clientId) {
+          window.NessDevices.setRemoteAudioOwner({ id: evt.clientId, name: evt.clientName || 'HP Remote' });
+          deps.showToast(`Audio dialihkan ke ${evt.clientName || 'HP'} (Laptop diam)`);
+        } else {
+          window.NessDevices.setRemoteAudioOwner(null);
+          if (evt.target === 'desktop') deps.showToast('Audio kembali ke Laptop');
+        }
+      }
+      renderRemotePane();
+      scheduleStatePush(120);
+      return;
+    }
+
+    if (evt.type === 'castStatus') {
+      const audioEl = deps.getAudioEl();
+      if (window.NessDevices) {
+        if (typeof window.NessDevices.markExternalControlEcho === 'function') window.NessDevices.markExternalControlEcho(900);
+        if (typeof window.NessDevices.syncExternalCastState === 'function') window.NessDevices.syncExternalCastState(evt.state);
+      }
+      if (audioEl) {
+        if (Number.isFinite(Number(evt.currentTime)) && Math.abs((audioEl.currentTime || 0) - Number(evt.currentTime)) > 2.0) {
+          const dur = Number.isFinite(audioEl.duration) ? audioEl.duration : Infinity;
+          audioEl.currentTime = Math.max(0, Math.min(dur, Number(evt.currentTime)));
+        }
+        if (evt.state === 'paused' && !audioEl.paused) audioEl.pause();
+        else if (evt.state === 'playing' && audioEl.paused) audioEl.play().catch(() => {});
+      }
+      return;
+    }
+
+    if (evt.type === 'castEnded') {
+      deps.nextTrack();
       return;
     }
 
@@ -148,8 +228,11 @@
     const payload = evt.payload || {};
     const audio = deps.getAudioEl();
 
-    // If command was already executed on Smart TV Cast, sync local Cast state first to avoid duplicate /api/cast/control loops
+    // If command was already executed on Smart TV Cast, mark echo suppression & sync local state without looping back to TV
     if (evt.mirroredFromCast) {
+      if (window.NessDevices && typeof window.NessDevices.markExternalControlEcho === 'function') {
+        window.NessDevices.markExternalControlEcho(900);
+      }
       if (action === 'pause') {
         if (window.NessDevices && typeof window.NessDevices.syncExternalCastState === 'function') {
           window.NessDevices.syncExternalCastState('paused');
@@ -243,6 +326,18 @@
           }
         }
         break;
+      case 'playPlaylistTrack': {
+        const pls = (window.state && Array.isArray(window.state.playlists)) ? window.state.playlists : [];
+        const pl = pls.find((p, i) => String(p.id || `pl_${i}`) === String(payload.playlistId || ''));
+        if (pl && Array.isArray(pl.tracks) && pl.tracks.length > 0) {
+          const idx = Number.isInteger(Number(payload.trackIndex))
+            ? Math.max(0, Math.min(pl.tracks.length - 1, Number(payload.trackIndex)))
+            : 0;
+          const tr = pl.tracks[idx];
+          if (tr) deps.playTrack(tr, pl.tracks, idx);
+        }
+        break;
+      }
       default:
         break;
     }
@@ -429,7 +524,8 @@
             <div class="bento-remote-label">Alamat LAN</div>
             <div class="bento-remote-url" id="bento-remote-url" title="${esc(info.remoteUrl)}">${esc(info.remoteUrl)}</div>
             <div class="bento-remote-actions">
-              <button type="button" class="bento-dev-mini-btn" id="bento-remote-copy-btn">Salin Link</button>
+              <button type="button" class="bento-dev-mini-btn" id="bento-remote-copy-btn">Link HP</button>
+              <button type="button" class="bento-dev-mini-btn" id="bento-remote-copy-tv-btn">Link TV</button>
               <button type="button" class="bento-dev-mini-btn" id="bento-remote-reset-btn">Ganti PIN</button>
             </div>
           </div>
@@ -448,7 +544,17 @@
         e.stopPropagation();
         const text = info.pairUrl || info.remoteUrl || '';
         if (navigator.clipboard && text) {
-          navigator.clipboard.writeText(text).then(() => deps.showToast('Link NESS Remote disalin')).catch(() => {});
+          navigator.clipboard.writeText(text).then(() => deps.showToast('Link NESS Remote HP disalin')).catch(() => {});
+        }
+      });
+    }
+    const copyTvBtn = host.querySelector('#bento-remote-copy-tv-btn');
+    if (copyTvBtn) {
+      copyTvBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const text = info.tvPairUrl || info.tvUrl || '';
+        if (navigator.clipboard && text) {
+          navigator.clipboard.writeText(text).then(() => deps.showToast('Link Layar Smart TV (/tv) disalin')).catch(() => {});
         }
       });
     }
@@ -497,6 +603,7 @@
     renderRemotePane,
     pushStateNow,
     scheduleStatePush,
+    reclaimDesktopOutput,
     getState: () => ({
       enabled: state.enabled,
       port: state.info ? state.info.port : 0,

@@ -123,6 +123,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   storageInitSync: () => ipcRenderer.sendSync('storage-get-all-sync'),
   storageSaveBatch: (data) => ipcRenderer.send('storage-save-batch', data),
   storageSaveSync: (data) => ipcRenderer.sendSync('storage-save-sync', data),
+  createStorageBackup: () => ipcRenderer.invoke('storage-backup-now'),
+  listStorageBackups: () => ipcRenderer.invoke('storage-list-backups'),
   readCacheFile: () => ipcRenderer.invoke('cache-read'),
   writeCacheFile: (data) => ipcRenderer.send('cache-write', data),
   islandUpdate: (payload) => ipcRenderer.send('island-update', payload),
