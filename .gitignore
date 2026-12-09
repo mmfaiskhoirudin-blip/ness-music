@@ -14,3 +14,9 @@ docs/PROGRESS.md
 .agents/
 bin/*.exe
 src/renderer/dist/
+mobile-android/.gradle/
+mobile-android/build/
+mobile-android/app/build/
+mobile-android/local.properties
+mobile-android/.idea/
+mobile-android/*.iml
