@@ -11,22 +11,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object NessColors {
-    val Background = Color(0xFF0B0B0F)
-    val Surface = Color(0xFF15151C)
-    val SurfaceRaised = Color(0xFF1E1E28)
-    val Border = Color(0x1AFFFFFF)
-    val BorderStrong = Color(0x2EFFFFFF)
+    val Background = Color(0xFF07070A)
+    val Surface = Color(0xFF121218)
+    val SurfaceRaised = Color(0xFF1B1B24)
+    val GlassFill = Color(0x9916161F)
+    val GlassFillLight = Color(0x22FFFFFF)
+    val Border = Color(0x1EFFFFFF)
+    val BorderStrong = Color(0x36FFFFFF)
+    val SpecularTop = Color(0x40FFFFFF)
+    val SpecularBottom = Color(0x0DFFFFFF)
     val TextPrimary = Color(0xFFF5F5F7)
-    val TextMuted = Color(0xFFA1A1A6)
-    val TextDim = Color(0x57F5F5F7)
+    val TextMuted = Color(0xFFA1A1AA)
+    val TextDim = Color(0x5CF5F5F7)
     val AccentWhite = Color(0xFFFFFFFF)
-    val AccentInk = Color(0xFF0B0B0F)
+    val AccentInk = Color(0xFF07070A)
     val Emerald = Color(0xFF34D399)
-    val EmeraldSoft = Color(0x2034D399)
+    val EmeraldSoft = Color(0x2634D399)
     val Blue = Color(0xFF60A5FA)
-    val BlueSoft = Color(0x2460A5FA)
+    val BlueSoft = Color(0x2660A5FA)
     val HeartPink = Color(0xFFFB7185)
     val Danger = Color(0xFFF87171)
+    val Amber = Color(0xFFFBBF24)
+    val DefaultAuraA = Color(0xFF2E3A59)
+    val DefaultAuraB = Color(0xFF1C2738)
 }
 
 private val NessDarkScheme = darkColorScheme(
@@ -45,18 +52,25 @@ private val NessDarkScheme = darkColorScheme(
 )
 
 private val NessTypography = Typography(
+    headlineLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp
+    ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
         letterSpacing = (-0.4).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 27.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         letterSpacing = (-0.3).sp
     ),
     titleMedium = TextStyle(

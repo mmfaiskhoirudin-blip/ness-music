@@ -1279,6 +1279,18 @@
         playTrack: (tr, list, idx) => playBentoTrack(tr, list || [tr], Number.isFinite(Number(idx)) ? Number(idx) : 0)
       });
     }
+    if (window.NessCloud && typeof window.NessCloud.init === 'function') {
+      window.NessCloud.init({
+        showToast: showBentoToast,
+        getAudioEl,
+        getBentoState: () => bentoState,
+        togglePlay: handleTogglePlay,
+        nextTrack: handleNextTrack,
+        prevTrack: handlePrevTrack,
+        playTrack: (tr, list, idx) => playBentoTrack(tr, list || [tr], Number.isFinite(Number(idx)) ? Number(idx) : 0),
+        onLibrarySynced: () => { try { renderBentoLibrary(); } catch (_) {} }
+      });
+    }
 
     // 2. Main Bento Application Frame
     const root = document.createElement('div');

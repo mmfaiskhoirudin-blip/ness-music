@@ -11,7 +11,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -40,12 +42,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -53,6 +55,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -69,10 +73,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,10 +86,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ness.mobile.data.AudioFxPreset
+import io.github.ness.mobile.ui.ActiveOutputMode
 import io.github.ness.mobile.ui.NessUiState
+import io.github.ness.mobile.ui.NessViewModel
+import io.github.ness.mobile.ui.PlayerStage
+import io.github.ness.mobile.ui.components.AuraPaletteColors
 import io.github.ness.mobile.ui.components.BouncyIconButton
 import io.github.ness.mobile.ui.components.CrossfadeCoverArt
 import io.github.ness.mobile.ui.components.DeviceStatusPill
+import io.github.ness.mobile.ui.components.LivingAuraBackdrop
 import io.github.ness.mobile.ui.components.formatTimeMs
 import io.github.ness.mobile.ui.theme.NessColors
 import kotlinx.coroutines.delay
@@ -96,51 +104,47 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Full-Screen Expandable Now-Playing & Synced Lyrics Overlay.
- * Built with 1:1 finger swipe-down dismissal + spring physics snap + smooth artwork/lyrics transition.
+ * Full-Screen Apple Liquid Glass + Dynamic Living Aura Player.
+ * Features:
+ * - 1:1 finger-tracked swipe-down dismissal with spring physics
+ * - Dynamic cover-extracted Aura mesh backdrop
+ * - Smooth segmented switcher: Sampul | Lirik (Karaoke Depth-of-Field) | Antrean
  */
 @Composable
 fun FullPlayerOverlay(
     uiState: NessUiState,
+    aura: AuraPaletteColors,
     artUrl: String?,
-    deviceLabel: String,
-    onCollapse: () -> Unit,
-    onOpenDevices: () -> Unit,
-    onToggleLyrics: (Boolean) -> Unit,
-    onTogglePlay: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleLike: () -> Unit,
-    onSeekSec: (Double) -> Unit,
-    onVolumeChange: (Float) -> Unit,
-    onToggleMute: () -> Unit
+    vm: NessViewModel,
+    onCollapse: () -> Unit
 ) {
-    val snap = uiState.snapshot
-    val track = snap?.track
+    val track = uiState.currentTrack
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val dragOffsetY = remember { Animatable(0f) }
 
     val artScale by animateFloatAsState(
-        targetValue = if (snap?.isPlaying == true) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (uiState.isPlaying) 1f else 0.92f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
         label = "player_art_scale"
     )
+    val targetTag = when (uiState.outputMode) {
+        ActiveOutputMode.LAN_CAST -> "cast"
+        ActiveOutputMode.CLOUD_REMOTE, ActiveOutputMode.LAN_DESKTOP -> "desktop"
+        ActiveOutputMode.LOCAL_PHONE -> "phone"
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
-            .background(NessColors.Background)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
                         scope.launch {
-                            if (dragOffsetY.value > 220f) {
+                            if (dragOffsetY.value > 210f) {
                                 dragOffsetY.animateTo(
-                                    targetValue = 1200f,
+                                    targetValue = 1400f,
                                     animationSpec = tween(220, easing = FastOutSlowInEasing)
                                 )
                                 onCollapse()
@@ -148,20 +152,14 @@ fun FullPlayerOverlay(
                             } else {
                                 dragOffsetY.animateTo(
                                     targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.85f,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
+                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
                                 )
                             }
                         }
                     },
                     onDragCancel = {
                         scope.launch {
-                            dragOffsetY.animateTo(
-                                0f,
-                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                            )
+                            dragOffsetY.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow))
                         }
                     },
                     onVerticalDrag = { _, dragAmount ->
@@ -171,30 +169,7 @@ fun FullPlayerOverlay(
                 )
             }
     ) {
-        // Soft blurred atmospheric cover backdrop
-        if (!artUrl.isNullOrBlank()) {
-            CrossfadeCoverArt(
-                url = artUrl,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(64.dp)
-                    .alpha(0.36f),
-                shape = RoundedCornerShape(0.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            NessColors.Background.copy(alpha = 0.56f),
-                            NessColors.Background.copy(alpha = 0.86f),
-                            NessColors.Background.copy(alpha = 0.98f)
-                        )
-                    )
-                )
-        )
+        LivingAuraBackdrop(aura = aura)
 
         Column(
             modifier = Modifier
@@ -204,16 +179,18 @@ fun FullPlayerOverlay(
                 .padding(horizontal = 22.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Drag handle + Top Bar
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Drag Handle + Top Bar + Glass Stage Switcher
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Box(
                     modifier = Modifier
-                        .width(38.dp)
+                        .width(40.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f))
+                        .background(Color.White.copy(alpha = 0.32f))
                 )
-                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -227,71 +204,124 @@ fun FullPlayerOverlay(
                         iconSize = 28.dp
                     )
                     DeviceStatusPill(
-                        activeTarget = snap?.activeTarget ?: "desktop",
-                        label = deviceLabel,
-                        onClick = onOpenDevices
+                        activeTarget = targetTag,
+                        label = uiState.activeDeviceLabel,
+                        onClick = { vm.openDeviceSheet(true) }
                     )
                     BouncyIconButton(
-                        icon = Icons.Rounded.Lyrics,
-                        contentDescription = "Tampilkan lirik",
-                        onClick = { onToggleLyrics(!uiState.playerShowLyrics) },
-                        tint = if (uiState.playerShowLyrics) NessColors.Emerald else NessColors.TextMuted,
+                        icon = Icons.Rounded.Tune,
+                        contentDescription = "Efek audio & timer",
+                        onClick = { vm.openFxSheet(true) },
+                        tint = if (uiState.audioFx != AudioFxPreset.NORMAL || uiState.sleepTimerRemainingMin != null) NessColors.Emerald else NessColors.TextPrimary,
                         size = 44.dp,
                         iconSize = 22.dp,
                         haptic = true
                     )
                 }
+
+                // Liquid Glass Segmented Switcher: Sampul | Lirik | Antrean
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    listOf(
+                        PlayerStage.COVER to "Sampul",
+                        PlayerStage.LYRICS to "Lirik",
+                        PlayerStage.QUEUE to "Antrean"
+                    ).forEach { (stage, label) ->
+                        val active = uiState.playerStage == stage
+                        Surface(
+                            onClick = { vm.setPlayerStage(stage) },
+                            modifier = Modifier.weight(1f).height(32.dp),
+                            shape = CircleShape,
+                            color = if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent,
+                            border = if (active) BorderStroke(0.6.dp, Color.White.copy(alpha = 0.35f)) else null
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    color = if (active) Color.White else Color.White.copy(alpha = 0.62f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            // Middle Stage: smooth animated switch between Cover Artwork and Synced Lyrics!
+            // Middle Stage: Smooth directional AnimatedContent (Cover | Synced Lyrics | Up Next Queue)
             AnimatedContent(
-                targetState = uiState.playerShowLyrics,
+                targetState = uiState.playerStage,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { if (targetState) 28 else -28 })
+                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { dir * 36 })
                         .togetherWith(
-                            fadeOut(tween(180)) +
-                                slideOutVertically(tween(180)) { if (targetState) -24 else 24 }
+                            fadeOut(tween(160)) +
+                                slideOutHorizontally(tween(160)) { -dir * 28 }
                         )
                 },
-                label = "player_stage_switch"
-            ) { showLyrics ->
-                if (!showLyrics) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CrossfadeCoverArt(
-                            url = artUrl,
-                            modifier = Modifier
-                                .fillMaxWidth(0.86f)
-                                .aspectRatio(1f)
-                                .graphicsLayer {
-                                    scaleX = artScale
-                                    scaleY = artScale
-                                },
-                            shape = RoundedCornerShape(22.dp),
-                            iconSize = 56.dp
+                label = "player_stage_content"
+            ) { stage ->
+                when (stage) {
+                    PlayerStage.COVER -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CrossfadeCoverArt(
+                                url = artUrl,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.86f)
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        scaleX = artScale
+                                        scaleY = artScale
+                                    }
+                                    .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = aura.primary, spotColor = aura.primary),
+                                shape = RoundedCornerShape(24.dp),
+                                iconSize = 60.dp
+                            )
+                            if (uiState.isBuffering) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    PlayerStage.LYRICS -> {
+                        SyncedLyricsStage(
+                            uiState = uiState,
+                            onSeekSec = { targetSec ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.seekToMs((targetSec * 1000.0).toLong())
+                            }
                         )
                     }
-                } else {
-                    SyncedLyricsStage(
-                        uiState = uiState,
-                        onSeekSec = { target ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSeekSec(target)
-                        }
-                    )
+                    PlayerStage.QUEUE -> {
+                        PlayerQueueStage(uiState = uiState, vm = vm)
+                    }
                 }
             }
 
             // Bottom Controls Section
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Title + Artist + Like
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -307,27 +337,42 @@ fun FullPlayerOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = track?.artist?.ifBlank { "Putar dari Playlist atau Cari" } ?: "Putar dari Playlist atau Cari",
-                            color = NessColors.TextMuted,
+                            text = track?.artist?.ifBlank { "Pilih lagu dari Beranda atau Cari" } ?: "Pilih lagu dari Beranda atau Cari",
+                            color = Color.White.copy(alpha = 0.72f),
                             fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    BouncyIconButton(
-                        icon = if (snap?.liked == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Sukai lagu",
-                        onClick = onToggleLike,
-                        tint = if (snap?.liked == true) NessColors.HeartPink else NessColors.TextMuted,
-                        haptic = true
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (track != null) {
+                            BouncyIconButton(
+                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = "Simpan ke playlist",
+                                onClick = { vm.openAddToPlaylistSheet(track) },
+                                tint = Color.White.copy(alpha = 0.78f),
+                                size = 42.dp,
+                                iconSize = 22.dp
+                            )
+                        }
+                        val liked = uiState.isTrackLiked(track)
+                        BouncyIconButton(
+                            icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Sukai lagu",
+                            onClick = { vm.toggleLikeCurrent() },
+                            tint = if (liked) NessColors.HeartPink else Color.White.copy(alpha = 0.78f),
+                            size = 42.dp,
+                            iconSize = 22.dp,
+                            haptic = true
+                        )
+                    }
                 }
 
-                // Smooth Scrubber
-                val durMs = (snap?.durationMs ?: 0L).coerceAtLeast(0L)
+                // Scrubber
+                val durMs = uiState.durationMs.coerceAtLeast(0L)
                 var scrubbing by remember { mutableStateOf(false) }
                 var scrubRatio by remember { mutableFloatStateOf(0f) }
-                val liveRatio = if (durMs > 0L) (uiState.livePositionMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val liveRatio = if (durMs > 0L) (uiState.positionMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
                 val sliderVal = if (scrubbing) scrubRatio else liveRatio
 
                 Column {
@@ -338,29 +383,27 @@ fun FullPlayerOverlay(
                             scrubRatio = it
                         },
                         onValueChangeFinished = {
-                            if (durMs > 0L) onSeekSec((scrubRatio * durMs) / 1000.0)
+                            if (durMs > 0L) vm.seekToMs((scrubRatio * durMs).toLong())
                             scrubbing = false
                         },
                         colors = SliderDefaults.colors(
-                            thumbColor = NessColors.AccentWhite,
-                            activeTrackColor = NessColors.AccentWhite,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.20f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val shownMs = if (scrubbing) (scrubRatio * durMs).toLong() else uiState.livePositionMs
-                        Text(formatTimeMs(shownMs), color = NessColors.TextMuted, fontSize = 12.sp)
-                        Text(formatTimeMs(durMs), color = NessColors.TextMuted, fontSize = 12.sp)
+                        val shownMs = if (scrubbing) (scrubRatio * durMs).toLong() else uiState.positionMs
+                        Text(formatTimeMs(shownMs), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                        Text(formatTimeMs(durMs), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
                     }
                 }
 
-                // Transport Row
+                // Transport Controls
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -369,24 +412,24 @@ fun FullPlayerOverlay(
                     BouncyIconButton(
                         icon = Icons.Rounded.Shuffle,
                         contentDescription = "Acak",
-                        onClick = onToggleShuffle,
-                        tint = if (snap?.shuffle == true) NessColors.Emerald else NessColors.TextMuted,
+                        onClick = { vm.toggleShuffle() },
+                        tint = if (uiState.shuffle) NessColors.Emerald else Color.White.copy(alpha = 0.68f),
                         haptic = true
                     )
                     BouncyIconButton(
                         icon = Icons.Rounded.SkipPrevious,
                         contentDescription = "Sebelumnya",
-                        onClick = onPrev,
+                        onClick = { vm.prevTrack() },
                         size = 52.dp,
-                        iconSize = 34.dp,
+                        iconSize = 36.dp,
                         haptic = true
                     )
                     BouncyIconButton(
-                        icon = if (snap?.isPlaying == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Putar atau jeda",
-                        onClick = onTogglePlay,
+                        onClick = { vm.togglePlay() },
                         tint = NessColors.AccentInk,
-                        containerColor = NessColors.AccentWhite,
+                        containerColor = Color.White,
                         size = 68.dp,
                         iconSize = 36.dp,
                         haptic = true
@@ -394,43 +437,99 @@ fun FullPlayerOverlay(
                     BouncyIconButton(
                         icon = Icons.Rounded.SkipNext,
                         contentDescription = "Berikutnya",
-                        onClick = onNext,
+                        onClick = { vm.nextTrack() },
                         size = 52.dp,
-                        iconSize = 34.dp,
+                        iconSize = 36.dp,
                         haptic = true
                     )
                     BouncyIconButton(
-                        icon = if (snap?.repeat == "one") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        icon = if (uiState.repeatMode == "one") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Ulangi",
-                        onClick = onCycleRepeat,
-                        tint = if (snap?.repeat != null && snap.repeat != "off") NessColors.Emerald else NessColors.TextMuted,
+                        onClick = { vm.cycleRepeat() },
+                        tint = if (uiState.repeatMode != "off") NessColors.Emerald else Color.White.copy(alpha = 0.68f),
                         haptic = true
                     )
                 }
 
-                // Volume Row
+                // Volume Row (controls local or remote device cleanly)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     BouncyIconButton(
-                        icon = if (snap?.muted == true || (snap?.volume ?: 0.85f) <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "Bisukan",
-                        onClick = onToggleMute,
-                        tint = if (snap?.muted == true) NessColors.Emerald else NessColors.TextMuted,
-                        size = 40.dp,
+                        icon = if (uiState.volume <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Volume",
+                        onClick = { vm.setVolume(if (uiState.volume <= 0.01f) 0.85f else 0f) },
+                        tint = Color.White.copy(alpha = 0.72f),
+                        size = 38.dp,
                         iconSize = 20.dp
                     )
                     Slider(
-                        value = if (snap?.muted == true) 0f else (snap?.volume ?: 0.85f),
-                        onValueChange = onVolumeChange,
+                        value = uiState.volume,
+                        onValueChange = { vm.setVolume(it) },
                         modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(
-                            thumbColor = NessColors.AccentWhite,
-                            activeTrackColor = NessColors.AccentWhite,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.18f)
                         )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerQueueStage(
+    uiState: NessUiState,
+    vm: NessViewModel
+) {
+    if (uiState.queue.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Antrean kosong.", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp)
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        itemsIndexed(uiState.queue, key = { i, t -> "pq_${t.stableKey}_$i" }) { idx, tr ->
+            val isCur = idx == uiState.queueIndex
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isCur) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                    .clickable { vm.playQueueIndex(idx) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CrossfadeCoverArt(
+                    url = vm.resolveArtworkUrl(tr.thumbnail),
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    iconSize = 18.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr.title,
+                        color = if (isCur) NessColors.Emerald else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = tr.artist,
+                        color = Color.White.copy(alpha = 0.66f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -443,24 +542,30 @@ private fun SyncedLyricsStage(
     uiState: NessUiState,
     onSeekSec: (Double) -> Unit
 ) {
-    val lyr = uiState.snapshot?.lyrics
-    val lines = lyr?.lines.orEmpty()
+    if (uiState.loadingLyrics) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+        }
+        return
+    }
+    val lyr = uiState.lyrics
+    val lines = lyr.lines
     if (lines.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = "Lirik sinkron belum tersedia untuk lagu ini.",
-                color = NessColors.TextMuted,
+                color = Color.White.copy(alpha = 0.65f),
                 fontSize = 15.sp
             )
         }
         return
     }
 
-    val liveSec = uiState.livePositionMs / 1000.0
-    val effSec = (liveSec * (lyr?.timeScale ?: 1.0) + (lyr?.offsetSec ?: 0.0)).coerceAtLeast(0.0)
-    val activeIdx by remember(effSec, lines, lyr?.hasSync) {
+    val liveSec = uiState.positionMs / 1000.0
+    val effSec = (liveSec * lyr.timeScale + lyr.offsetSec).coerceAtLeast(0.0)
+    val activeIdx by remember(effSec, lines, lyr.hasSync) {
         derivedStateOf {
-            if (lyr?.hasSync != true) -1
+            if (!lyr.hasSync) -1
             else {
                 var idx = -1
                 for (i in lines.indices) {
@@ -472,11 +577,11 @@ private fun SyncedLyricsStage(
     }
 
     val listState = rememberLazyListState()
-    var manualScrollUntilMs by remember(lyr?.trackKey) { mutableLongStateOf(0L) }
-    var showReturnPill by remember(lyr?.trackKey) { mutableStateOf(false) }
+    var manualScrollUntilMs by remember(lyr.trackKey) { mutableLongStateOf(0L) }
+    var showReturnPill by remember(lyr.trackKey) { mutableStateOf(false) }
 
     LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress && lyr?.hasSync == true) {
+        if (listState.isScrollInProgress && lyr.hasSync) {
             manualScrollUntilMs = System.currentTimeMillis() + 4500L
             showReturnPill = true
         }
@@ -502,8 +607,8 @@ private fun SyncedLyricsStage(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 24.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 24.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             itemsIndexed(lines) { idx, line ->
@@ -513,36 +618,35 @@ private fun SyncedLyricsStage(
                     targetValue = when {
                         isActive -> Color.White
                         isNear -> Color.White.copy(alpha = 0.56f)
-                        else -> Color.White.copy(alpha = 0.30f)
+                        else -> Color.White.copy(alpha = 0.26f)
                     },
                     animationSpec = tween(220),
                     label = "lyric_color"
                 )
                 val scale by animateFloatAsState(
-                    targetValue = if (isActive) 1.035f else 1f,
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                    targetValue = if (isActive) 1.045f else 1f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
                     label = "lyric_scale"
                 )
                 val displayText = if (line.isInstrumental) {
-                    if (line.kind == "intro") "INTRO · INSTRUMENTAL" else "INSTRUMENTAL"
+                    if (line.kind == "intro") "··· INTRO ···" else "···"
                 } else {
                     line.text
                 }
                 Text(
                     text = displayText,
                     color = color,
-                    fontSize = if (line.isInstrumental) 13.sp else 22.sp,
+                    fontSize = if (line.isInstrumental) 14.sp else 23.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = if (line.isInstrumental) 18.sp else 30.sp,
+                    lineHeight = if (line.isInstrumental) 20.sp else 31.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = lyr?.hasSync == true) {
+                        .clickable(enabled = lyr.hasSync) {
                             manualScrollUntilMs = 0L
                             showReturnPill = false
-                            val sc = (lyr?.timeScale ?: 1.0).takeIf { it > 0.0 } ?: 1.0
-                            val off = lyr?.offsetSec ?: 0.0
-                            val seekTarget = ((line.timeSec - off) / sc).coerceAtLeast(0.0)
+                            val sc = lyr.timeScale.takeIf { it > 0.0 } ?: 1.0
+                            val seekTarget = ((line.timeSec - lyr.offsetSec) / sc).coerceAtLeast(0.0)
                             onSeekSec(seekTarget)
                         }
                         .padding(vertical = 4.dp, horizontal = 4.dp)
@@ -560,25 +664,21 @@ private fun SyncedLyricsStage(
             visible = showReturnPill && activeIdx >= 0,
             enter = fadeIn(tween(180)) + slideInVertically { 20 },
             exit = fadeOut(tween(160)) + slideOutVertically { 20 },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = 8.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp)
         ) {
             Surface(
                 onClick = {
                     manualScrollUntilMs = 0L
                     showReturnPill = false
-                    scope.launch {
-                        listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
-                    }
+                    scope.launch { listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0)) }
                 },
                 shape = CircleShape,
-                color = NessColors.SurfaceRaised.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, NessColors.BorderStrong)
+                color = Color.Black.copy(alpha = 0.62f),
+                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.34f))
             ) {
                 Text(
                     text = "Kembali ke Live",
-                    color = NessColors.TextPrimary,
+                    color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)

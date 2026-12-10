@@ -11,18 +11,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.ness.mobile.ui.MainTab
 import io.github.ness.mobile.ui.NessViewModel
-import io.github.ness.mobile.ui.screens.ConnectScreen
 import io.github.ness.mobile.ui.screens.MainShell
 import io.github.ness.mobile.ui.theme.NessMobileTheme
 
@@ -31,7 +24,7 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* optional notification permission for foreground media controls */ }
+    ) { /* optional notification permission for Media3 lockscreen playback controls */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -52,34 +45,23 @@ class MainActivity : ComponentActivity() {
             NessMobileTheme {
                 val uiState by vm.uiState.collectAsStateWithLifecycle()
 
-                // Smooth hierarchical system Back handling
-                BackHandler(enabled = uiState.playerExpanded || uiState.openPlaylist != null) {
+                // Natural Android hierarchical back navigation
+                BackHandler(
+                    enabled = uiState.playerExpanded ||
+                        uiState.openPlaylistId != null ||
+                        uiState.openLikedView ||
+                        uiState.activeTab != MainTab.HOME
+                ) {
                     when {
                         uiState.playerExpanded -> vm.setPlayerExpanded(false)
-                        uiState.openPlaylist != null -> vm.closePlaylistDetail()
+                        uiState.openPlaylistId != null -> vm.openPlaylist(null)
+                        uiState.openLikedView -> vm.openLikedSongs(false)
+                        uiState.activeTab != MainTab.HOME -> vm.selectTab(MainTab.HOME)
                     }
                 }
 
-                AnimatedContent(
-                    targetState = uiState.isPaired,
-                    transitionSpec = {
-                        (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.97f, animationSpec = tween(300, easing = FastOutSlowInEasing)))
-                            .togetherWith(fadeOut(tween(200)))
-                    },
-                    label = "root_pair_transition"
-                ) { paired ->
-                    if (!paired) {
-                        ConnectScreen(
-                            uiState = uiState,
-                            onRefreshLan = { vm.refreshLanDiscovery() },
-                            onPairPin = { host, pin -> vm.pairWithPin(host, pin) },
-                            onPairLink = { link -> vm.pairWithLink(link) }
-                        )
-                    } else {
-                        MainShell(uiState = uiState, vm = vm)
-                    }
-                }
+                // Zero-wall standalone music player entry!
+                MainShell(uiState = uiState, vm = vm)
             }
         }
     }

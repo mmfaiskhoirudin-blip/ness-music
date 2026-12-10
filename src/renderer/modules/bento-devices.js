@@ -17,6 +17,7 @@
     tv: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
     cast: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>',
     phone: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+    cloud: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
     check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
     refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>'
   };
@@ -144,9 +145,10 @@
       </div>
       <div class="bento-devices-tabs" role="tablist" aria-label="Jenis koneksi perangkat">
         <button type="button" class="bento-devices-tab active" data-dev-tab="local" role="tab" aria-selected="true">${ICONS.speaker}<span>Output</span></button>
-        <button type="button" class="bento-devices-tab" data-dev-tab="bluetooth" role="tab" aria-selected="false">${ICONS.bluetooth}<span>Bluetooth</span></button>
-        <button type="button" class="bento-devices-tab" data-dev-tab="cast" role="tab" aria-selected="false">${ICONS.cast}<span>Smart TV</span></button>
-        <button type="button" class="bento-devices-tab" data-dev-tab="remote" role="tab" aria-selected="false">${ICONS.phone}<span>Remote</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="bluetooth" role="tab" aria-selected="false">${ICONS.bluetooth}<span>BT</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="cast" role="tab" aria-selected="false">${ICONS.cast}<span>TV</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="remote" role="tab" aria-selected="false">${ICONS.phone}<span>LAN</span></button>
+        <button type="button" class="bento-devices-tab" data-dev-tab="cloud" role="tab" aria-selected="false">${ICONS.cloud}<span>Cloud</span></button>
       </div>
       <div class="bento-devices-pane active" id="bento-dev-pane-local">
         <div class="bento-devices-list" id="bento-devices-list"></div>
@@ -168,6 +170,9 @@
       </div>
       <div class="bento-devices-pane" id="bento-dev-pane-remote">
         <div id="bento-remote-pane-body"></div>
+      </div>
+      <div class="bento-devices-pane" id="bento-dev-pane-cloud">
+        <div id="bento-cloud-pane-body"></div>
       </div>
     `;
   }
@@ -682,13 +687,13 @@
   }
 
   function switchTab(tab) {
-    devState.tab = ['local', 'bluetooth', 'cast', 'remote'].includes(tab) ? tab : 'local';
+    devState.tab = ['local', 'bluetooth', 'cast', 'remote', 'cloud'].includes(tab) ? tab : 'local';
     document.querySelectorAll('.bento-devices-tab[data-dev-tab]').forEach((b) => {
       const isAct = b.dataset.devTab === devState.tab;
       b.classList.toggle('active', isAct);
       b.setAttribute('aria-selected', String(isAct));
     });
-    ['local', 'bluetooth', 'cast', 'remote'].forEach((k) => {
+    ['local', 'bluetooth', 'cast', 'remote', 'cloud'].forEach((k) => {
       const pane = document.getElementById(`bento-dev-pane-${k}`);
       if (pane) pane.classList.toggle('active', k === devState.tab);
     });
@@ -696,6 +701,7 @@
     else if (devState.tab === 'bluetooth') refreshBluetoothPaired().catch(() => {});
     else if (devState.tab === 'cast') discoverCastDevices().catch(() => {});
     else if (devState.tab === 'remote' && window.NessConnect) window.NessConnect.refreshStatus().catch(() => {});
+    else if (devState.tab === 'cloud' && window.NessCloud) window.NessCloud.renderCloudPane();
   }
 
   async function castToDeviceById(deviceId) {
@@ -763,7 +769,9 @@
             ? discoverCastDevices()
             : (devState.tab === 'remote' && window.NessConnect
               ? window.NessConnect.refreshStatus()
-              : refreshLocalOutputs()));
+              : (devState.tab === 'cloud' && window.NessCloud
+                ? window.NessCloud.syncLibraryNow(false)
+                : refreshLocalOutputs())));
         Promise.resolve(job).finally(() => setTimeout(() => refreshBtn.classList.remove('is-spinning'), 260));
       });
     }

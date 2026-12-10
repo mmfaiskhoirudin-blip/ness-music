@@ -6025,8 +6025,8 @@ body.bento-mode > .riff-ctx-menu {
    ========================================================================== */
 .bento-devices-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
   padding: 4px;
   margin-bottom: 10px;
   border-radius: 13px;
@@ -8727,4 +8727,119 @@ body.bento-mode.theme-light .ness-cmdk-kbd {
 body.bento-mode.theme-light .ness-diag-item {
   background: rgba(15, 23, 42, 0.04);
   border-color: rgba(15, 23, 42, 0.10);
+}
+
+/* NESS Cloud Account & Spotify Connect (Supabase) */
+.bento-cloud-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.bento-cloud-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.bento-cloud-mode-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bento-cloud-mode-row .is-selected {
+  background: #ffffff;
+  color: #0b0b0f;
+  border-color: #ffffff;
+}
+.bento-cloud-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-size: 12px;
+  outline: none;
+}
+.bento-cloud-input:focus {
+  border-color: rgba(255, 255, 255, 0.44);
+}
+.bento-cloud-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+.bento-cloud-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.bento-cloud-email {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.bento-cloud-sync-tag {
+  font-size: 11px;
+  color: #34D399;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.bento-cloud-dev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bento-cloud-dev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.bento-cloud-dev-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.bento-cloud-dev-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.60);
+}
+.bento-cloud-err {
+  font-size: 11.5px;
+  color: #F87171;
+  line-height: 1.35;
+}
+body.bento-mode.theme-light .bento-cloud-box,
+body.bento-mode.theme-light .bento-cloud-dev-row {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+body.bento-mode.theme-light .bento-cloud-input {
+  background: #ffffff;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+body.bento-mode.theme-light .bento-cloud-name,
+body.bento-mode.theme-light .bento-cloud-dev-name { color: #0F172A; }
+body.bento-mode.theme-light .bento-cloud-email,
+body.bento-mode.theme-light .bento-cloud-dev-sub { color: rgba(15, 23, 42, 0.64); }
+body.bento-mode.theme-light .bento-cloud-mode-row .is-selected {
+  background: #0F172A;
+  color: #ffffff;
+  border-color: #0F172A;
 }

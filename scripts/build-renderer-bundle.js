@@ -54,6 +54,7 @@ const BENTO_JS_FILES = [
   'src/renderer/modules/bento-theme-bridge.js',
   'src/renderer/modules/bento-devices.js',
   'src/renderer/modules/bento-connect.js',
+  'src/renderer/modules/bento-cloud.js',
   'src/renderer/modules/bento-command-palette.js',
   'src/renderer/modules/bento-media-pickers.js',
   'src/renderer/modules/bento-sing-mode.js',
