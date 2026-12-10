@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,12 +43,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -104,11 +107,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Full-Screen Apple Liquid Glass + Dynamic Living Aura Player.
- * Features:
- * - 1:1 finger-tracked swipe-down dismissal with spring physics
- * - Dynamic cover-extracted Aura mesh backdrop
- * - Smooth segmented switcher: Sampul | Lirik (Karaoke Depth-of-Field) | Antrean
+ * Flagship Full-Screen Player (Spotify + Metrolist + Apple Liquid Glass):
+ * - 1:1 Vertical Swipe-Down to collapse
+ * - Horizontal Swipe Left/Right on Album Cover to skip Next/Previous with spring snap
+ * - Stream Quality / Offline Badge (`OPUS · 160 kbps` / `OFFLINE`) + 1-Tap Offline Download + `⋮` Menu
+ * - Tappable Artist name -> opens artist songs
  */
 @Composable
 fun FullPlayerOverlay(
@@ -122,6 +125,7 @@ fun FullPlayerOverlay(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val dragOffsetY = remember { Animatable(0f) }
+    val coverDragX = remember { Animatable(0f) }
 
     val artScale by animateFloatAsState(
         targetValue = if (uiState.isPlaying) 1f else 0.92f,
@@ -143,24 +147,16 @@ fun FullPlayerOverlay(
                     onDragEnd = {
                         scope.launch {
                             if (dragOffsetY.value > 210f) {
-                                dragOffsetY.animateTo(
-                                    targetValue = 1400f,
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                )
+                                dragOffsetY.animateTo(1400f, tween(210, easing = FastOutSlowInEasing))
                                 onCollapse()
                                 dragOffsetY.snapTo(0f)
                             } else {
-                                dragOffsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-                                )
+                                dragOffsetY.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow))
                             }
                         }
                     },
                     onDragCancel = {
-                        scope.launch {
-                            dragOffsetY.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow))
-                        }
+                        scope.launch { dragOffsetY.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)) }
                     },
                     onVerticalDrag = { _, dragAmount ->
                         val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
@@ -179,7 +175,7 @@ fun FullPlayerOverlay(
                 .padding(horizontal = 22.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Drag Handle + Top Bar + Glass Stage Switcher
+            // Top Bar + Glass Stage Switcher
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -208,21 +204,32 @@ fun FullPlayerOverlay(
                         label = uiState.activeDeviceLabel,
                         onClick = { vm.openDeviceSheet(true) }
                     )
-                    BouncyIconButton(
-                        icon = Icons.Rounded.Tune,
-                        contentDescription = "Efek audio & timer",
-                        onClick = { vm.openFxSheet(true) },
-                        tint = if (uiState.audioFx != AudioFxPreset.NORMAL || uiState.sleepTimerRemainingMin != null) NessColors.Emerald else NessColors.TextPrimary,
-                        size = 44.dp,
-                        iconSize = 22.dp,
-                        haptic = true
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BouncyIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Efek audio & timer",
+                            onClick = { vm.openFxSheet(true) },
+                            tint = if (uiState.audioFx != AudioFxPreset.NORMAL || uiState.sleepTimerRemainingMin != null) NessColors.Emerald else NessColors.TextPrimary,
+                            size = 40.dp,
+                            iconSize = 21.dp,
+                            haptic = true
+                        )
+                        if (track != null) {
+                            BouncyIconButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "Menu lagu",
+                                onClick = { vm.openTrackContextMenu(track) },
+                                size = 40.dp,
+                                iconSize = 21.dp
+                            )
+                        }
+                    }
                 }
 
-                // Liquid Glass Segmented Switcher: Sampul | Lirik | Antrean
+                // Segmented Switcher: Sampul | Lirik | Antrean
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth(0.76f)
+                        .fillMaxWidth(0.78f)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.09f))
                         .padding(3.dp),
@@ -231,7 +238,7 @@ fun FullPlayerOverlay(
                     listOf(
                         PlayerStage.COVER to "Sampul",
                         PlayerStage.LYRICS to "Lirik",
-                        PlayerStage.QUEUE to "Antrean"
+                        PlayerStage.QUEUE to "Antrean (${uiState.queue.size})"
                     ).forEach { (stage, label) ->
                         val active = uiState.playerStage == stage
                         Surface(
@@ -246,7 +253,8 @@ fun FullPlayerOverlay(
                                     text = label,
                                     color = if (active) Color.White else Color.White.copy(alpha = 0.62f),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -254,35 +262,69 @@ fun FullPlayerOverlay(
                 }
             }
 
-            // Middle Stage: Smooth directional AnimatedContent (Cover | Synced Lyrics | Up Next Queue)
+            // Middle Stage
             AnimatedContent(
                 targetState = uiState.playerStage,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 10.dp),
                 transitionSpec = {
                     val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { dir * 36 })
-                        .togetherWith(
-                            fadeOut(tween(160)) +
-                                slideOutHorizontally(tween(160)) { -dir * 28 }
-                        )
+                    (fadeIn(tween(230, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(230, easing = FastOutSlowInEasing)) { dir * 36 })
+                        .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -dir * 28 })
                 },
                 label = "player_stage_content"
             ) { stage ->
                 when (stage) {
                     PlayerStage.COVER -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(track?.stableKey) {
+                                    detectHorizontalDragGestures(
+                                        onDragEnd = {
+                                            scope.launch {
+                                                when {
+                                                    coverDragX.value < -150f -> {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        coverDragX.animateTo(-420f, tween(130))
+                                                        vm.nextTrack()
+                                                        coverDragX.snapTo(0f)
+                                                    }
+                                                    coverDragX.value > 150f -> {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        coverDragX.animateTo(420f, tween(130))
+                                                        vm.prevTrack()
+                                                        coverDragX.snapTo(0f)
+                                                    }
+                                                    else -> {
+                                                        coverDragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            scope.launch { coverDragX.animateTo(0f, spring()) }
+                                        },
+                                        onHorizontalDrag = { _, delta ->
+                                            scope.launch { coverDragX.snapTo((coverDragX.value + delta).coerceIn(-380f, 380f)) }
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             CrossfadeCoverArt(
                                 url = artUrl,
                                 modifier = Modifier
                                     .fillMaxWidth(0.86f)
                                     .aspectRatio(1f)
+                                    .offset { IntOffset(coverDragX.value.roundToInt(), 0) }
                                     .graphicsLayer {
                                         scaleX = artScale
                                         scaleY = artScale
+                                        rotationZ = (coverDragX.value / 45f).coerceIn(-7f, 7f)
                                     }
                                     .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = aura.primary, spotColor = aura.primary),
                                 shape = RoundedCornerShape(24.dp),
@@ -293,14 +335,10 @@ fun FullPlayerOverlay(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                        .background(Color.Black.copy(alpha = 0.56f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        strokeWidth = 2.5.dp,
-                                        modifier = Modifier.size(28.dp)
-                                    )
+                                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
                                 }
                             }
                         }
@@ -321,7 +359,7 @@ fun FullPlayerOverlay(
             }
 
             // Bottom Controls Section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -336,24 +374,70 @@ fun FullPlayerOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = track?.artist?.ifBlank { "Pilih lagu dari Beranda atau Cari" } ?: "Pilih lagu dari Beranda atau Cari",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = track?.artist?.ifBlank { "Pilih lagu dari Beranda atau Cari" } ?: "Pilih lagu dari Beranda atau Cari",
+                                color = Color.White.copy(alpha = 0.74f),
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !track?.artist.isNullOrBlank()) {
+                                        onCollapse()
+                                        vm.runSearch(track?.artist)
+                                    }
+                            )
+                            val badge = when {
+                                uiState.isTrackDownloaded(track) -> "OFFLINE"
+                                uiState.activeStreamBadge.isNotBlank() -> uiState.activeStreamBadge
+                                else -> ""
+                            }
+                            if (badge.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (badge == "OFFLINE") NessColors.EmeraldSoft else Color.White.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        color = if (badge == "OFFLINE") NessColors.Emerald else Color.White.copy(alpha = 0.82f),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (track != null) {
-                            BouncyIconButton(
-                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                contentDescription = "Simpan ke playlist",
-                                onClick = { vm.openAddToPlaylistSheet(track) },
-                                tint = Color.White.copy(alpha = 0.78f),
-                                size = 42.dp,
-                                iconSize = 22.dp
-                            )
+                            val isDl = uiState.isTrackDownloaded(track)
+                            val dlProg = uiState.downloadProgressOf(track)
+                            if (dlProg != null) {
+                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        progress = { (dlProg / 100f).coerceIn(0.05f, 1f) },
+                                        color = NessColors.Emerald,
+                                        strokeWidth = 2.2.dp,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            } else {
+                                BouncyIconButton(
+                                    icon = if (isDl) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                    contentDescription = "Unduh offline",
+                                    onClick = { vm.toggleDownloadTrack(track) },
+                                    tint = if (isDl) NessColors.Emerald else Color.White.copy(alpha = 0.78f),
+                                    size = 42.dp,
+                                    iconSize = 22.dp,
+                                    haptic = true
+                                )
+                            }
                         }
                         val liked = uiState.isTrackLiked(track)
                         BouncyIconButton(
@@ -451,7 +535,7 @@ fun FullPlayerOverlay(
                     )
                 }
 
-                // Volume Row (controls local or remote device cleanly)
+                // Volume Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -552,11 +636,7 @@ private fun SyncedLyricsStage(
     val lines = lyr.lines
     if (lines.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Lirik sinkron belum tersedia untuk lagu ini.",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 15.sp
-            )
+            Text("Lirik sinkron belum tersedia untuk lagu ini.", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp)
         }
         return
     }
@@ -630,9 +710,7 @@ private fun SyncedLyricsStage(
                 )
                 val displayText = if (line.isInstrumental) {
                     if (line.kind == "intro") "··· INTRO ···" else "···"
-                } else {
-                    line.text
-                }
+                } else line.text
                 Text(
                     text = displayText,
                     color = color,

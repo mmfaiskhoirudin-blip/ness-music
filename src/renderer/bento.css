@@ -8780,14 +8780,24 @@ body.bento-mode.theme-light .ness-diag-item {
   background: rgba(52, 211, 153, 0.08);
   border: 1px solid rgba(52, 211, 153, 0.28);
 }
+.bento-cloud-profile > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
 .bento-cloud-name {
   font-size: 13.5px;
   font-weight: 700;
   color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bento-cloud-email {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bento-cloud-sync-tag {
   font-size: 11px;

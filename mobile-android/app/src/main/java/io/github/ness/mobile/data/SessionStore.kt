@@ -1,6 +1,8 @@
 package io.github.ness.mobile.data
 
 import android.content.Context
+import android.os.Build
+import io.github.ness.mobile.BuildConfig
 import java.util.UUID
 
 data class SavedSession(
@@ -19,6 +21,16 @@ class SessionStore(context: Context) {
         val created = "and_${UUID.randomUUID().toString().replace("-", "").take(12)}"
         prefs.edit().putString(KEY_DEVICE_ID, created).apply()
         return created
+    }
+
+    fun getCustomDeviceName(): String {
+        val custom = prefs.getString(KEY_DEVICE_LABEL, "")?.trim().orEmpty()
+        if (custom.isNotBlank()) return custom
+        return "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim().take(36).ifBlank { "HP Android" }
+    }
+
+    fun saveCustomDeviceName(name: String) {
+        prefs.edit().putString(KEY_DEVICE_LABEL, name.trim().take(36)).apply()
     }
 
     // --- Optional LAN Desktop session ---
@@ -57,12 +69,18 @@ class SessionStore(context: Context) {
             .apply()
     }
 
-    // --- Supabase Cloud Config & User Account Session ---
+    // --- Official Built-In NESS Cloud Config (Zero manual setup!) ---
     fun loadCloudConfig(): CloudConfig {
-        return CloudConfig(
-            supabaseUrl = prefs.getString(KEY_SB_URL, "") ?: "",
-            supabaseAnonKey = prefs.getString(KEY_SB_KEY, "") ?: ""
-        )
+        val customUrl = (prefs.getString(KEY_SB_URL, "") ?: "").trim().removeSuffix("/")
+        val customKey = (prefs.getString(KEY_SB_KEY, "") ?: "").trim()
+        return if (customUrl.startsWith("https://", true) && customKey.length >= 20) {
+            CloudConfig(customUrl, customKey)
+        } else {
+            CloudConfig(
+                supabaseUrl = BuildConfig.DEFAULT_SUPABASE_URL,
+                supabaseAnonKey = BuildConfig.DEFAULT_SUPABASE_ANON_KEY
+            )
+        }
     }
 
     fun saveCloudConfig(config: CloudConfig) {
@@ -70,6 +88,10 @@ class SessionStore(context: Context) {
             .putString(KEY_SB_URL, config.supabaseUrl.trim().removeSuffix("/"))
             .putString(KEY_SB_KEY, config.supabaseAnonKey.trim())
             .apply()
+    }
+
+    fun resetToOfficialCloud() {
+        prefs.edit().remove(KEY_SB_URL).remove(KEY_SB_KEY).apply()
     }
 
     fun loadCloudUser(): CloudUserSession? {
@@ -117,6 +139,7 @@ class SessionStore(context: Context) {
 
     companion object {
         private const val KEY_DEVICE_ID = "device_uuid"
+        private const val KEY_DEVICE_LABEL = "device_custom_label"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_TOKEN = "session_token"
         private const val KEY_CLIENT_ID = "self_client_id"

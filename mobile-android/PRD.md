@@ -1,7 +1,7 @@
-# NESS Music Mobile v2.0: PRD
+# NESS Music Mobile v2.1: PRD
 
 ## 1. Summary
-NESS Music Mobile v2.0 adalah aplikasi pemutar musik Android native mandiri (*standalone*, seperti Spotify / Metrolist / Apple Music) dengan estetika **Apple Liquid Glass + Dynamic Living Aura**, pemutaran audio YouTube Music langsung di HP (tanpa perlu PC menyala), lirik sinkron real-time, cache offline, efek audio (Slowed/Nightcore & Sleep Timer), serta **Akun NESS Cloud (Supabase)** yang menyinkronkan playlist (`InterMood`, Lagu Disukai, Riwayat) dan menyediakan **Spotify-Connect multi-perangkat lintas internet (4G HP ↔ Wi-Fi PC ↔ Smart TV)** berdasarkan akun yang login.
+NESS Music Mobile v2.1 adalah aplikasi pemutar musik Android native mandiri (*standalone*, setara Spotify / Metrolist / SimpMusic) dengan estetika **Apple Liquid Glass + Dynamic Living Aura**, pemutaran audio YouTube Music langsung di HP lewat `NessPlayerEngine` (Media3 Service-owned queue + gapless pre-resolve + unduhan offline permanen), lirik sinkron real-time, efek audio (Slowed/Nightcore & Sleep Timer), serta **Zero-Config Akun NESS Cloud (Singapore)** yang menyinkronkan playlist (`InterMood` 188+ lagu, Lagu Disukai, Lirik DSP) dan menyediakan **1-Account Multi-Device Spotify Connect** (HP 1 ↔ HP 2 ↔ Laptop PC ↔ Smart TV) tanpa input server URL/API key apa pun.
 
 ## 2. Problem and Users
 - **Primary user**: Pengguna Android (dan pengguna NESS Desktop di Windows) yang mendengarkan musik di HP saat di luar rumah/4G maupun di rumah bersama Laptop & Smart TV.
@@ -16,7 +16,7 @@ NESS Music Mobile v2.0 adalah aplikasi pemutar musik Android native mandiri (*st
   - Zero-wall entry: membuka aplikasi langsung menampilkan **Beranda** musik siap putar (tidak pernah dikunci layar pairing).
   - Direct audio playback di HP (<1.5s start) via InnerTube `IOS` + `NewPipeExtractor v0.27.1` fallback + Media3 ExoPlayer `SimpleCache` (256 MB).
   - Real backdrop frosted glass (`Haze 1.6.10`) + Dynamic Cover Palette (`AndroidX Palette`) + 1:1 continuous finger-tracked Morphing Mini-Player -> Full Player.
-  - Sinkronisasi akun (Auth + Playlist + Liked + Spotify-Connect Realtime Presence & Broadcast) via Supabase di Android (`v2.0`) dan Desktop (`v1.4`).
+  - Sinkronisasi Zero-Config 1-Akun (Auth instan + Playlist + Liked + DSP Lyrics Cache + 192-bit Secret Channel Spotify-Connect Realtime) di Android (`v2.1`) dan Desktop (`v1.5`).
 - **Non-Goals (this version)**:
   - Upload file MP3 pribadi ke cloud storage.
   - Android Auto / Wear OS companion.
@@ -34,8 +34,8 @@ NESS Music Mobile v2.0 adalah aplikasi pemutar musik Android native mandiri (*st
    Tap atau seret ke atas 1:1 dari Floating Liquid Glass Mini-Player -> morph halus menjadi Full Player dengan Dynamic Cover Aura -> pindah ke tab Lirik untuk karaoke sinkron atau Antrean untuk melompat lagu -> seret ke bawah 1:1 untuk kembali ke Mini-Player.
 3. **Pustaka & Playlist Mandiri**:
    Buka tab Pustaka -> lihat Lagu Disukai, Playlist Lokal/Tersinkron (`InterMood`), Riwayat Putar -> buat playlist baru, tambah/hapus lagu, atau putar langsung.
-4. **Akun NESS & Spotify Connect Lintas Perangkat**:
-   Buka tab Akun -> konfigurasi Supabase Cloud (atau tempel Link Cloud dari Desktop) -> Daftar / Masuk dengan akun yang sama di PC & HP -> Playlist & Liked otomatis sinkron -> tap pill **Perangkat** di Player -> lihat semua perangkat online milik akun itu (*HP Ini*, *Laptop PC*, *Smart TV*) -> tap untuk mengontrol atau memindahkan pemutaran tepat di detik yang sama.
+4. **Zero-Config 1-Akun NESS & Spotify Connect Lintas Perangkat**:
+   Buka tab Akun -> langsung Daftar / Masuk hanya dengan **Email & Password** di berapa pun perangkat (beberapa HP Android & Laptop PC) -> Playlist (`InterMood`), Lagu Disukai, dan Lirik otomatis sinkron -> tap pill **Perangkat** di Player -> lihat semua perangkat milik akun itu -> tap untuk mengontrol atau memindahkan pemutaran eksklusif di satu perangkat aktif.
 
 ## 6. Screens Inventory
 | Screen | Purpose | Key Elements | Primary Action | States |
@@ -61,6 +61,6 @@ NESS Music Mobile v2.0 adalah aplikasi pemutar musik Android native mandiri (*st
 - **3 Adjectives + Reference**: *Fluid, Glassy, Effortless* — Apple Music iOS 26 meets Metrolist.
 - **Language**: Bahasa Indonesia natural, ringkas, konsisten.
 
-## 9. Assumptions & Notes
-- Supabase Free Tier (`$0/bulan`) dipakai sebagai backend Cloud Account agar sinkronisasi lintas jaringan (4G <-> PC) benar-benar nyata; user cukup memasukkan Project URL + Anon Key sekali di Desktop atau HP (atau menempelkan Link Cloud 1-tap dari Desktop ke HP) setelah menjalankan `supabase/ness_cloud_schema.sql`.
-- Tanpa konfigurasi Supabase sekalipun, seluruh fitur Pemutar Musik Standalone + Lirik + Playlist Lokal + Wi-Fi LAN Connect tetap berjalan 100% langsung saat APK dibuka.
+## 9. Production Cloud & Signing Notes
+- Backend **NESS Cloud Official (`ap-southeast-1` Singapore)** sudah terintegrasi bawaan (*zero-config*) dengan RLS ketat per `auth.uid()`, Edge Function `ness-register` untuk registrasi instan, tabel `ness_devices` + Phoenix Presence, dan kanal privat 192-bit CSPRNG (`get_or_create_ness_channel()`).
+- APK rilis diperkecil dengan R8 + resource shrinking (~`4.22 MB`) dan ditandatangani dengan sertifikat rilis tetap NESS (`v2 + v3`) serta dilengkapi `AppUpdater` in-app dari GitHub Releases.

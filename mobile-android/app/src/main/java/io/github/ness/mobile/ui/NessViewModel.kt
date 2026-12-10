@@ -3,6 +3,8 @@ package io.github.ness.mobile.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.ness.mobile.data.AppUpdateInfo
+import io.github.ness.mobile.data.AppUpdater
 import io.github.ness.mobile.data.AudioFxPreset
 import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.data.CloudConfig
@@ -12,21 +14,21 @@ import io.github.ness.mobile.data.CloudUserSession
 import io.github.ness.mobile.data.ConnectionStatus
 import io.github.ness.mobile.data.DiscoveredDesktop
 import io.github.ness.mobile.data.HomeShelf
-import io.github.ness.mobile.data.InnerTubeClient
 import io.github.ness.mobile.data.LanDiscoveryManager
 import io.github.ness.mobile.data.LocalLibrarySnapshot
 import io.github.ness.mobile.data.LocalLibraryStore
 import io.github.ness.mobile.data.LocalPlaylist
 import io.github.ness.mobile.data.LyricsRepository
 import io.github.ness.mobile.data.NessConnectClient
+import io.github.ness.mobile.data.OfflineTrackEntry
 import io.github.ness.mobile.data.PlaybackSnapshot
 import io.github.ness.mobile.data.ProtocolParser
 import io.github.ness.mobile.data.RemoteLyrics
 import io.github.ness.mobile.data.SessionStore
 import io.github.ness.mobile.data.SupabaseCloudClient
 import io.github.ness.mobile.data.TvDevice
+import io.github.ness.mobile.player.NessPlayerEngine
 import io.github.ness.mobile.player.PhoneAudioCoordinator
-import io.github.ness.mobile.player.StandalonePlayerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,6 +46,7 @@ import java.util.UUID
 enum class MainTab { HOME, SEARCH, LIBRARY, ACCOUNT }
 enum class PlayerStage { COVER, LYRICS, QUEUE }
 enum class ActiveOutputMode { LOCAL_PHONE, CLOUD_REMOTE, LAN_DESKTOP, LAN_CAST }
+enum class LibraryFilter { ALL, PLAYLISTS, OFFLINE, HISTORY }
 
 data class NessUiState(
     // Navigation & overlays
@@ -52,8 +55,10 @@ data class NessUiState(
     val playerStage: PlayerStage = PlayerStage.COVER,
     val deviceSheetOpen: Boolean = false,
     val fxSheetOpen: Boolean = false,
+    val contextMenuTrack: CanonicalTrack? = null,
     val addToPlaylistTrack: CanonicalTrack? = null,
     val toastMessage: String? = null,
+    val uiVisible: Boolean = true,
 
     // Home Feed (100% Standalone YT Music)
     val selectedMood: String? = null,
@@ -61,21 +66,26 @@ data class NessUiState(
     val loadingHome: Boolean = true,
     val homeError: String? = null,
 
-    // Search (100% Standalone YT Music)
+    // Search (Live Debounced YT Music + Genre Grid)
     val searchQuery: String = "",
     val searchSongsOnly: Boolean = true,
     val searching: Boolean = false,
     val searchResults: List<CanonicalTrack> = emptyList(),
     val searchHistory: List<String> = emptyList(),
 
-    // Local + Cloud Synced Library
+    // Local + Cloud Synced Library + Permanent Offline Downloads
+    val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val likedTracks: List<CanonicalTrack> = emptyList(),
     val playlists: List<LocalPlaylist> = emptyList(),
     val recentHistory: List<CanonicalTrack> = emptyList(),
+    val offlineEntries: Map<String, OfflineTrackEntry> = emptyMap(),
+    val offlineProgress: Map<String, Int> = emptyMap(),
     val openPlaylistId: String? = null,
     val openLikedView: Boolean = false,
+    val openOfflineView: Boolean = false,
+    val collectionSearchQuery: String = "",
 
-    // Active Playback Unified State (Local Phone OR Cloud Remote OR LAN Remote)
+    // Unified Playback State (Service-owned Local Phone OR Cloud Account Device OR LAN/TV)
     val outputMode: ActiveOutputMode = ActiveOutputMode.LOCAL_PHONE,
     val activeDeviceLabel: String = "HP Ini",
     val currentTrack: CanonicalTrack? = null,
@@ -87,13 +97,15 @@ data class NessUiState(
     val durationMs: Long = 0L,
     val volume: Float = 0.9f,
     val shuffle: Boolean = false,
-    val repeatMode: String = "off", // "off" | "all" | "one"
+    val repeatMode: String = "off",
+    val activeStreamBadge: String = "",
     val lyrics: RemoteLyrics = RemoteLyrics(),
     val loadingLyrics: Boolean = false,
     val audioFx: AudioFxPreset = AudioFxPreset.NORMAL,
     val sleepTimerRemainingMin: Int? = null,
 
-    // NESS Cloud Account (Supabase Auth + Postgres Sync + Spotify Connect Realtime)
+    // Official Zero-Config NESS Cloud Account & Multi-Device Spotify Connect
+    val thisDeviceName: String = "HP Android",
     val cloudConfig: CloudConfig = CloudConfig(),
     val cloudUser: CloudUserSession? = null,
     val cloudRealtimeConnected: Boolean = false,
@@ -103,8 +115,9 @@ data class NessUiState(
     val lastSyncLabel: String = "",
     val onlineCloudDevices: List<CloudPresenceDevice> = emptyList(),
     val cloudActiveDeviceId: String = "",
+    val availableUpdate: AppUpdateInfo? = null,
 
-    // Hybrid LAN / Smart TV Bridge (Optional, never blocks app!)
+    // Hybrid Optional Wi-Fi LAN / Smart TV Bridge
     val lanPaired: Boolean = false,
     val lanStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val lanDesktopName: String = "NESS Desktop",
@@ -123,12 +136,24 @@ data class NessUiState(
         val k = track.stableKey
         return likedTracks.any { it.stableKey == k }
     }
+
+    fun isTrackDownloaded(track: CanonicalTrack?): Boolean {
+        if (track == null) return false
+        return offlineEntries.containsKey(track.stableKey)
+    }
+
+    fun downloadProgressOf(track: CanonicalTrack?): Int? {
+        if (track == null) return null
+        return offlineProgress[track.stableKey]
+    }
 }
 
 class NessViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = SessionStore(application)
     private val libraryStore = LocalLibraryStore(application)
-    private val innerTube = InnerTubeClient()
+    private val engine = NessPlayerEngine.getInstance(application)
+    private val innerTube = engine.innerTube
+    private val offlineManager = engine.offlineManager
     private val lyricsRepo = LyricsRepository()
     private val discovery = LanDiscoveryManager(application)
 
@@ -140,6 +165,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     val cloudClient: SupabaseCloudClient = SupabaseCloudClient(
         scope = viewModelScope,
         deviceId = deviceId,
+        initialDeviceName = sessionStore.getCustomDeviceName(),
         onSessionRefreshed = { sessionStore.saveCloudUser(it) }
     )
 
@@ -148,15 +174,10 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         onSelfClientId = { cid -> sessionStore.updateClientId(cid) }
     )
 
-    private val standalonePlayer: StandalonePlayerController = StandalonePlayerController(
-        context = application,
-        onTrackEnded = { viewModelScope.launch { handleLocalTrackEnded() } }
-    )
-
     private val lanPhoneAudio: PhoneAudioCoordinator = PhoneAudioCoordinator(application, lanClient)
 
     private var toastJob: Job? = null
-    private var playResolveJob: Job? = null
+    private var liveSearchJob: Job? = null
     private var lyricsJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var volumeDebounceJob: Job? = null
@@ -165,15 +186,17 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     private var likedUpdatedAtMs: Long = 0L
 
     init {
-        // 1. Hydrate local library & preferences immediately (instant offline launch!)
         val localLib = libraryStore.load()
         likedUpdatedAtMs = localLib.likedUpdatedAtMs
         val savedFx = sessionStore.loadAudioFx()
+        engine.applyAudioFx(savedFx)
         val savedCloudCfg = sessionStore.loadCloudConfig()
         val savedCloudUser = sessionStore.loadCloudUser()
+        val devName = sessionStore.getCustomDeviceName()
 
         _uiState.update {
             it.copy(
+                thisDeviceName = devName,
                 likedTracks = localLib.likedTracks,
                 playlists = localLib.playlists,
                 recentHistory = localLib.recentHistory,
@@ -184,17 +207,29 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // 2. Fetch live standalone Home feed from YouTube Music immediately
+        // Hook Service Engine callbacks -> Recent History, Lyrics, and Cloud Broadcast!
+        engine.onTrackStartedCallback = { track ->
+            onLocalTrackStarted(track)
+        }
+        engine.onStateChangedForCloudCallback = { immediate ->
+            scheduleCloudStatePublish(immediate = immediate)
+        }
+
         loadHomeFeed()
 
-        // 3. Connect Supabase Cloud if already configured & signed in
+        // Connect Official NESS Cloud immediately if user is signed in
         cloudClient.configure(savedCloudCfg, savedCloudUser)
         if (savedCloudCfg.isConfigured && savedCloudUser != null) {
             cloudClient.connectRealtime()
             viewModelScope.launch { syncWithCloud(silent = true) }
         }
 
-        // 4. Restore optional LAN session in background (never blocks UI!)
+        // Check GitHub Releases for newer APK version quietly
+        viewModelScope.launch {
+            val upd = AppUpdater.checkForUpdate()
+            if (upd != null) _uiState.update { it.copy(availableUpdate = upd) }
+        }
+
         val savedLan = sessionStore.load()
         if (savedLan != null) {
             lanClient.configure(savedLan)
@@ -205,35 +240,72 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         observeStreams()
     }
 
+    private fun onLocalTrackStarted(track: CanonicalTrack) {
+        val updatedHistory = (listOf(track) + _uiState.value.recentHistory.filterNot { it.stableKey == track.stableKey }).take(60)
+        _uiState.update { it.copy(recentHistory = updatedHistory) }
+        persistLocalLibrary()
+        fetchLyricsForTrack(track)
+        if (_uiState.value.cloudRealtimeConnected && _uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+            cloudClient.sendConnectCommand("RELEASE_PLAYBACK", targetDeviceId = "")
+        }
+    }
+
     private fun observeStreams() {
-        // Observe Local Media3 ExoPlayer status
+        // 1. Observe Service-level NessPlayerEngine
         viewModelScope.launch {
-            standalonePlayer.status.collectLatest { st ->
+            engine.state.collectLatest { est ->
                 if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+                    val prevKey = _uiState.value.currentTrack?.stableKey
                     _uiState.update { cur ->
-                        val fallbackDur = (cur.currentTrack?.durationSec ?: 0.0) * 1000.0
                         cur.copy(
-                            isPlaying = st.isPlaying,
-                            isBuffering = st.isBuffering,
-                            positionMs = st.positionMs,
-                            durationMs = if (st.durationMs > 0L) st.durationMs else fallbackDur.toLong()
+                            currentTrack = est.currentTrack ?: cur.currentTrack,
+                            queue = if (est.queue.isNotEmpty()) est.queue else cur.queue,
+                            queueIndex = est.queueIndex,
+                            isPlaying = est.isPlaying,
+                            isBuffering = est.isBuffering,
+                            positionMs = est.positionMs,
+                            durationMs = est.durationMs,
+                            volume = est.volume,
+                            shuffle = est.shuffle,
+                            repeatMode = est.repeatMode,
+                            audioFx = est.audioFx,
+                            activeStreamBadge = est.activeStreamBadge
                         )
+                    }
+                    if (est.currentTrack != null && est.currentTrack.stableKey != prevKey) {
+                        fetchLyricsForTrack(est.currentTrack)
                     }
                 }
             }
         }
 
-        // Smooth 15Hz live position ticker for karaoke lyrics & scrubber
+        // 2. Observe Permanent Offline Downloads & Progress
+        viewModelScope.launch {
+            offlineManager.entries.collectLatest { map ->
+                _uiState.update { it.copy(offlineEntries = map) }
+            }
+        }
+        viewModelScope.launch {
+            offlineManager.activeProgress.collectLatest { prog ->
+                _uiState.update { it.copy(offlineProgress = prog) }
+            }
+        }
+
+        // 3. Battery-Smart 15Hz Live Position Ticker (PAUSES completely when screen off / app in background!)
         viewModelScope.launch {
             while (isActive) {
                 val s = _uiState.value
+                if (!s.uiVisible) {
+                    delay(1000L)
+                    continue
+                }
                 when (s.outputMode) {
                     ActiveOutputMode.LOCAL_PHONE -> {
                         if (s.isPlaying || s.isBuffering) {
-                            standalonePlayer.pollPosition()
+                            engine.syncExoPosition()
                             delay(66L)
                         } else {
-                            delay(260L)
+                            delay(300L)
                         }
                     }
                     ActiveOutputMode.CLOUD_REMOTE -> {
@@ -242,7 +314,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                             _uiState.update { it.copy(positionMs = snap.livePositionMs()) }
                             delay(66L)
                         } else {
-                            delay(260L)
+                            delay(300L)
                         }
                     }
                     ActiveOutputMode.LAN_DESKTOP, ActiveOutputMode.LAN_CAST -> {
@@ -251,14 +323,14 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                             _uiState.update { it.copy(positionMs = snap.livePositionMs()) }
                             delay(66L)
                         } else {
-                            delay(260L)
+                            delay(300L)
                         }
                     }
                 }
             }
         }
 
-        // Observe Cloud Realtime connection & online devices (Presence)
+        // 4. Observe Cloud Account Realtime & Multi-Device Roster
         viewModelScope.launch {
             cloudClient.connected.collectLatest { conn ->
                 _uiState.update { it.copy(cloudRealtimeConnected = conn) }
@@ -269,16 +341,13 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(onlineCloudDevices = devices) }
             }
         }
-
-        // Observe Cloud Playback State from other devices on the same account (Spotify Connect!)
         viewModelScope.launch {
             cloudClient.remotePlaybackState.collectLatest { remote ->
                 if (remote == null) return@collectLatest
                 lastCloudRemoteSnapshot = remote
                 _uiState.update { it.copy(cloudActiveDeviceId = remote.activeDeviceId) }
                 val isOtherDevice = remote.activeDeviceId.isNotBlank() && remote.activeDeviceId != deviceId
-                if (isOtherDevice && (_uiState.value.outputMode == ActiveOutputMode.CLOUD_REMOTE || !_uiState.value.isPlaying)) {
-                    // If phone isn't actively playing locally (or already following remote), mirror remote state!
+                if (isOtherDevice) {
                     if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE && !_uiState.value.isPlaying && remote.isPlaying) {
                         _uiState.update {
                             it.copy(
@@ -299,7 +368,8 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                                 isBuffering = false,
                                 positionMs = remote.livePositionMs(),
                                 durationMs = remote.durationMs,
-                                volume = remote.volume
+                                volume = remote.volume,
+                                activeStreamBadge = "CONNECT · ${remote.activeDeviceName.take(14)}"
                             )
                         }
                         if (remote.track != null && remote.track.stableKey != prevTrackKey) {
@@ -310,7 +380,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Observe incoming Spotify-Connect commands targeted at THIS phone from Laptop/other device!
+        // 5. Incoming Spotify-Connect Commands from ANY other device on the same 1 account!
         viewModelScope.launch {
             cloudClient.incomingCommands.collect { cmd ->
                 if (cmd.targetDeviceId.isNotBlank() && cmd.targetDeviceId != deviceId && cmd.action != "RELEASE_PLAYBACK") {
@@ -319,23 +389,21 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 when (cmd.action) {
                     "RELEASE_PLAYBACK" -> {
                         if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
-                            standalonePlayer.setPlaying(false)
+                            engine.setPlaying(false)
                             val newOwnerName = cmd.payload.optString("senderDeviceName", "Perangkat Lain")
-                            val newOwnerId = cmd.senderDeviceId
                             _uiState.update {
                                 it.copy(
                                     outputMode = ActiveOutputMode.CLOUD_REMOTE,
                                     activeDeviceLabel = newOwnerName,
-                                    cloudActiveDeviceId = newOwnerId,
+                                    cloudActiveDeviceId = cmd.senderDeviceId,
                                     isPlaying = false
                                 )
                             }
-                            showToast("Pemutaran pindah ke $newOwnerName")
+                            showToast("Pemutaran aktif di $newOwnerName")
                         }
                     }
                     "TRANSFER_IN" -> {
-                        val trackObj = cmd.payload.optJSONObject("track")
-                        val track = ProtocolParser.parseTrack(trackObj) ?: return@collect
+                        val track = ProtocolParser.parseTrack(cmd.payload.optJSONObject("track")) ?: return@collect
                         val qArr = cmd.payload.optJSONArray("queue") ?: JSONArray()
                         val queue = buildList(qArr.length()) {
                             for (i in 0 until qArr.length()) {
@@ -352,36 +420,49 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                                 cloudActiveDeviceId = deviceId
                             )
                         }
-                        playLocalTrack(track, queue, qIdx, startPositionMs = posMs, autoPlay = shouldPlay, fetchRadio = queue.size <= 1)
+                        engine.playQueue(queue, startIndex = qIdx, startPositionMs = posMs, autoPlay = shouldPlay, fetchRadioIfSingle = queue.size <= 1)
                         showToast("Lanjut memutar di HP ini")
                     }
-                    "TOGGLE" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) togglePlay()
-                    "PLAY" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
-                        standalonePlayer.setPlaying(true)
-                        scheduleCloudStatePublish()
+                    "TOGGLE" -> {
+                        activateLocalOutputIfIdle()
+                        engine.togglePlayPause()
+                    }
+                    "PLAY" -> {
+                        activateLocalOutputIfIdle()
+                        engine.setPlaying(true)
+                        scheduleCloudStatePublish(true)
                     }
                     "PAUSE" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
-                        standalonePlayer.setPlaying(false)
-                        scheduleCloudStatePublish()
+                        engine.setPlaying(false)
+                        scheduleCloudStatePublish(true)
                     }
-                    "NEXT" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) nextTrack()
-                    "PREV" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) prevTrack()
+                    "NEXT" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.skipNext()
+                    "PREV" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.skipPrevious()
                     "SEEK" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
                         val ms = cmd.payload.optLong("positionMs", (cmd.payload.optDouble("positionSec", 0.0) * 1000.0).toLong())
-                        seekToMs(ms)
+                        engine.seekToMs(ms)
                     }
                     "VOLUME" -> if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
-                        setVolume(cmd.payload.optDouble("value", 0.85).toFloat())
+                        engine.setVolume(cmd.payload.optDouble("value", 0.85).toFloat())
                     }
                     "PLAY_TRACK" -> {
                         val tr = ProtocolParser.parseTrack(cmd.payload.optJSONObject("track"))
-                        if (tr != null) playTrackStandalone(tr)
+                        if (tr != null) {
+                            _uiState.update {
+                                it.copy(
+                                    outputMode = ActiveOutputMode.LOCAL_PHONE,
+                                    activeDeviceLabel = "HP Ini",
+                                    cloudActiveDeviceId = deviceId
+                                )
+                            }
+                            engine.playQueue(listOf(tr), 0, autoPlay = true, fetchRadioIfSingle = true)
+                        }
                     }
                 }
             }
         }
 
-        // Observe optional LAN discovery & LAN Desktop state
+        // 6. Optional LAN / Smart TV Stream
         viewModelScope.launch {
             discovery.hosts.collectLatest { list ->
                 _uiState.update { it.copy(discoveredHosts = list) }
@@ -414,9 +495,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 if (snap != null && (mode == ActiveOutputMode.LAN_DESKTOP || mode == ActiveOutputMode.LAN_CAST)) {
                     val label = if (snap.activeTarget == "cast" && snap.castDevice != null) {
                         "TV: ${snap.castDevice.name}"
-                    } else {
-                        snap.desktopName
-                    }
+                    } else snap.desktopName
                     _uiState.update {
                         it.copy(
                             outputMode = if (snap.activeTarget == "cast") ActiveOutputMode.LAN_CAST else ActiveOutputMode.LAN_DESKTOP,
@@ -439,7 +518,26 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==================== NAVIGATION & UI ====================
+    private fun activateLocalOutputIfIdle() {
+        if (_uiState.value.outputMode != ActiveOutputMode.LOCAL_PHONE) {
+            _uiState.update {
+                it.copy(
+                    outputMode = ActiveOutputMode.LOCAL_PHONE,
+                    activeDeviceLabel = "HP Ini",
+                    cloudActiveDeviceId = deviceId
+                )
+            }
+        }
+    }
+
+    // ==================== LIFECYCLE & NAVIGATION ====================
+
+    fun setUiVisible(visible: Boolean) {
+        _uiState.update { it.copy(uiVisible = visible) }
+        if (visible && _uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+            engine.syncExoPosition()
+        }
+    }
 
     fun showToast(message: String) {
         toastJob?.cancel()
@@ -452,7 +550,9 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(activeTab = tab) }
-        if (tab == MainTab.ACCOUNT) discovery.startDiscovery()
+        if (tab == MainTab.ACCOUNT && _uiState.value.cloudUser != null) {
+            viewModelScope.launch { cloudClient.refreshDeviceRoster() }
+        }
     }
 
     fun setPlayerExpanded(expanded: Boolean) {
@@ -466,7 +566,9 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     fun openDeviceSheet(open: Boolean) {
         _uiState.update { it.copy(deviceSheetOpen = open) }
         if (open) {
-            discovery.startDiscovery()
+            if (_uiState.value.cloudUser != null) {
+                viewModelScope.launch { cloudClient.refreshDeviceRoster() }
+            }
             if (_uiState.value.lanPaired) scanSmartTvs()
         }
     }
@@ -475,11 +577,15 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(fxSheetOpen = open) }
     }
 
-    fun openAddToPlaylistSheet(track: CanonicalTrack?) {
-        _uiState.update { it.copy(addToPlaylistTrack = track) }
+    fun openTrackContextMenu(track: CanonicalTrack?) {
+        _uiState.update { it.copy(contextMenuTrack = track) }
     }
 
-    // ==================== HOME & SEARCH (STANDALONE) ====================
+    fun openAddToPlaylistSheet(track: CanonicalTrack?) {
+        _uiState.update { it.copy(addToPlaylistTrack = track, contextMenuTrack = null) }
+    }
+
+    // ==================== HOME & LIVE DEBOUNCED SEARCH ====================
 
     fun loadHomeFeed(mood: String? = _uiState.value.selectedMood) {
         viewModelScope.launch {
@@ -489,7 +595,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         loadingHome = false,
-                        homeError = "Gagal memuat beranda YouTube Music. Periksa koneksi internet lalu coba lagi."
+                        homeError = "Gagal memuat beranda. Periksa internet atau putar lagu dari Unduhan Offline."
                     )
                 }
             } else {
@@ -500,6 +606,21 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+        liveSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _uiState.update { it.copy(searchResults = emptyList(), searching = false) }
+            return
+        }
+        if (trimmed.length >= 2) {
+            liveSearchJob = viewModelScope.launch {
+                delay(340L)
+                val results = innerTube.searchMusic(trimmed, songsOnly = _uiState.value.searchSongsOnly, limit = 25)
+                if (_uiState.value.searchQuery.trim() == trimmed) {
+                    _uiState.update { it.copy(searchResults = results, searching = false) }
+                }
+            }
+        }
     }
 
     fun setSearchSongsOnly(songsOnly: Boolean) {
@@ -508,10 +629,11 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runSearch(overrideQuery: String? = null) {
+        liveSearchJob?.cancel()
         val q = (overrideQuery ?: _uiState.value.searchQuery).trim()
         if (q.isEmpty()) return
         val newHistory = (listOf(q) + _uiState.value.searchHistory.filterNot { it.equals(q, true) }).take(12)
-        _uiState.update { it.copy(searchQuery = q, searching = true, searchHistory = newHistory) }
+        _uiState.update { it.copy(searchQuery = q, searching = true, searchHistory = newHistory, activeTab = MainTab.SEARCH) }
         persistLocalLibrary()
         viewModelScope.launch {
             val results = innerTube.searchMusic(q, songsOnly = _uiState.value.searchSongsOnly, limit = 25)
@@ -524,7 +646,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         persistLocalLibrary()
     }
 
-    // ==================== PLAYBACK ENGINE (LOCAL + CLOUD + LAN) ====================
+    // ==================== UNIFIED PLAYBACK & QUEUE ====================
 
     fun playTrackStandalone(
         track: CanonicalTrack,
@@ -540,115 +662,80 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                     targetDeviceId = targetId,
                     extra = JSONObject().put("track", track.toJson())
                 )
-                showToast("Memutar ${track.title} di ${_uiState.value.activeDeviceLabel}")
+                _uiState.update { it.copy(currentTrack = track, isPlaying = true, positionMs = 0L) }
+                showToast("Memutar di ${_uiState.value.activeDeviceLabel}")
                 return
             }
         } else if (mode == ActiveOutputMode.LAN_DESKTOP || mode == ActiveOutputMode.LAN_CAST) {
             lanClient.sendCommand("playTrack", mapOf("track" to track.toJson()))
-            showToast("Memutar ${track.title} di ${_uiState.value.activeDeviceLabel}")
+            showToast("Memutar di ${_uiState.value.activeDeviceLabel}")
             return
         }
 
         val finalQueue = queueList?.takeIf { it.isNotEmpty() } ?: listOf(track)
         val idx = startIndex.coerceIn(0, finalQueue.lastIndex)
-        playLocalTrack(
-            track = finalQueue[idx],
-            queue = finalQueue,
-            index = idx,
-            startPositionMs = 0L,
-            autoPlay = true,
-            fetchRadio = queueList == null
-        )
-    }
-
-    private fun playLocalTrack(
-        track: CanonicalTrack,
-        queue: List<CanonicalTrack>,
-        index: Int,
-        startPositionMs: Long = 0L,
-        autoPlay: Boolean = true,
-        fetchRadio: Boolean = false
-    ) {
-        playResolveJob?.cancel()
-        val updatedHistory = (listOf(track) + _uiState.value.recentHistory.filterNot { it.stableKey == track.stableKey }).take(60)
         _uiState.update {
             it.copy(
                 outputMode = ActiveOutputMode.LOCAL_PHONE,
                 activeDeviceLabel = "HP Ini",
-                cloudActiveDeviceId = deviceId,
-                currentTrack = track,
-                queue = queue,
-                queueIndex = index,
-                isBuffering = true,
-                positionMs = startPositionMs,
-                durationMs = (track.durationSec * 1000.0).toLong().coerceAtLeast(0L),
-                recentHistory = updatedHistory
+                cloudActiveDeviceId = deviceId
             )
         }
-        persistLocalLibrary()
-        fetchLyricsForTrack(track)
+        engine.playQueue(
+            tracks = finalQueue,
+            startIndex = idx,
+            startPositionMs = 0L,
+            autoPlay = true,
+            fetchRadioIfSingle = queueList == null
+        )
+    }
 
-        // Notify other cloud devices on same account to pause so only 1 device plays!
-        if (_uiState.value.cloudRealtimeConnected) {
-            cloudClient.sendConnectCommand("RELEASE_PLAYBACK", targetDeviceId = "")
+    fun playNextInQueue(track: CanonicalTrack) {
+        _uiState.update { it.copy(contextMenuTrack = null) }
+        if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+            engine.playNextInQueue(track)
+            showToast("${track.title} diputar berikutnya")
+        } else {
+            enqueueTrack(track)
         }
+    }
 
-        playResolveJob = viewModelScope.launch {
-            val resolved = innerTube.resolveAudioStream(track)
-            if (resolved == null) {
-                _uiState.update { it.copy(isBuffering = false, isPlaying = false) }
-                showToast("Stream lagu ini gagal dimuat — coba lagu lain")
-                return@launch
-            }
-            standalonePlayer.playStream(
-                track = track,
-                streamUrl = resolved.url,
-                userAgent = resolved.userAgent,
-                startPositionMs = startPositionMs,
-                autoPlay = autoPlay,
-                fxPreset = _uiState.value.audioFx
-            )
-            scheduleCloudStatePublish(immediate = true)
-
-            if (fetchRadio && resolved.videoId.length == 11) {
-                val radio = innerTube.fetchUpNextRadio(resolved.videoId, limit = 35)
-                if (radio.isNotEmpty() && _uiState.value.currentTrack?.stableKey == track.stableKey) {
-                    val mergedQueue = listOf(track) + radio.filterNot { it.stableKey == track.stableKey }
-                    _uiState.update { it.copy(queue = mergedQueue, queueIndex = 0) }
-                    scheduleCloudStatePublish()
-                }
-            }
+    fun enqueueTrack(track: CanonicalTrack) {
+        _uiState.update { it.copy(contextMenuTrack = null) }
+        if (_uiState.value.outputMode == ActiveOutputMode.LAN_DESKTOP || _uiState.value.outputMode == ActiveOutputMode.LAN_CAST) {
+            lanClient.sendCommand("enqueue", mapOf("track" to track.toJson()))
+            showToast("Ditambahkan ke antrean")
+            return
         }
+        engine.enqueueEnd(track)
+        showToast("${track.title} ditambahkan ke antrean")
+    }
+
+    fun startTrackRadio(track: CanonicalTrack) {
+        _uiState.update { it.copy(contextMenuTrack = null) }
+        playTrackStandalone(track, queueList = null, startIndex = 0)
+        showToast("Memulai Radio ${track.title}")
     }
 
     private fun fetchLyricsForTrack(track: CanonicalTrack) {
         lyricsJob?.cancel()
         _uiState.update { it.copy(loadingLyrics = true, lyrics = RemoteLyrics(trackKey = track.stableKey)) }
         lyricsJob = viewModelScope.launch {
-            val lyr = lyricsRepo.fetchLyrics(track)
+            // 1. Prefer Desktop DSP-aligned lyrics from Cloud if available
+            val cloudAligned = if (_uiState.value.cloudUser != null) {
+                cloudClient.pullCachedLyrics(track.stableKey)
+            } else null
+
+            val lyr = cloudAligned ?: lyricsRepo.fetchLyrics(track)
             if (_uiState.value.currentTrack?.stableKey == track.stableKey) {
                 _uiState.update { it.copy(lyrics = lyr, loadingLyrics = false) }
             }
         }
     }
 
-    private fun handleLocalTrackEnded() {
-        val s = _uiState.value
-        if (s.outputMode != ActiveOutputMode.LOCAL_PHONE) return
-        if (s.repeatMode == "one" && s.currentTrack != null) {
-            standalonePlayer.seekToMs(0L)
-            standalonePlayer.setPlaying(true)
-            return
-        }
-        nextTrack()
-    }
-
     fun togglePlay() {
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> {
-                standalonePlayer.togglePlayPause()
-                scheduleCloudStatePublish(immediate = true)
-            }
+            ActiveOutputMode.LOCAL_PHONE -> engine.togglePlayPause()
             ActiveOutputMode.CLOUD_REMOTE -> {
                 cloudClient.sendConnectCommand("TOGGLE", _uiState.value.cloudActiveDeviceId)
                 _uiState.update { it.copy(isPlaying = !it.isPlaying) }
@@ -659,21 +746,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun nextTrack() {
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> {
-                val q = _uiState.value.queue
-                if (q.isEmpty()) return
-                val nextIdx = if (_uiState.value.shuffle && q.size > 1) {
-                    (q.indices - _uiState.value.queueIndex).random()
-                } else {
-                    val candidate = _uiState.value.queueIndex + 1
-                    when {
-                        candidate < q.size -> candidate
-                        _uiState.value.repeatMode == "all" -> 0
-                        else -> return
-                    }
-                }
-                playLocalTrack(q[nextIdx], q, nextIdx)
-            }
+            ActiveOutputMode.LOCAL_PHONE -> engine.skipNext()
             ActiveOutputMode.CLOUD_REMOTE -> cloudClient.sendConnectCommand("NEXT", _uiState.value.cloudActiveDeviceId)
             ActiveOutputMode.LAN_DESKTOP, ActiveOutputMode.LAN_CAST -> lanClient.sendCommand("next")
         }
@@ -681,16 +754,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun prevTrack() {
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> {
-                if (_uiState.value.positionMs > 4000L) {
-                    seekToMs(0L)
-                    return
-                }
-                val q = _uiState.value.queue
-                if (q.isEmpty()) return
-                val prevIdx = (_uiState.value.queueIndex - 1).coerceAtLeast(0)
-                playLocalTrack(q[prevIdx], q, prevIdx)
-            }
+            ActiveOutputMode.LOCAL_PHONE -> engine.skipPrevious()
             ActiveOutputMode.CLOUD_REMOTE -> cloudClient.sendConnectCommand("PREV", _uiState.value.cloudActiveDeviceId)
             ActiveOutputMode.LAN_DESKTOP, ActiveOutputMode.LAN_CAST -> lanClient.sendCommand("prev")
         }
@@ -698,10 +762,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playQueueIndex(index: Int) {
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> {
-                val q = _uiState.value.queue
-                if (index in q.indices) playLocalTrack(q[index], q, index)
-            }
+            ActiveOutputMode.LOCAL_PHONE -> engine.skipToQueueIndex(index)
             ActiveOutputMode.CLOUD_REMOTE -> {
                 val q = _uiState.value.queue
                 if (index in q.indices) {
@@ -718,26 +779,11 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun enqueueTrack(track: CanonicalTrack) {
-        if (_uiState.value.outputMode == ActiveOutputMode.LAN_DESKTOP || _uiState.value.outputMode == ActiveOutputMode.LAN_CAST) {
-            lanClient.sendCommand("enqueue", mapOf("track" to track.toJson()))
-            showToast("Ditambahkan ke antrean")
-            return
-        }
-        val curQ = _uiState.value.queue
-        val updated = curQ + track
-        _uiState.update { it.copy(queue = updated) }
-        showToast("${track.title} ditambahkan ke antrean")
-    }
-
     fun seekToMs(ms: Long) {
         val clamped = ms.coerceAtLeast(0L)
         _uiState.update { it.copy(positionMs = clamped) }
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> {
-                standalonePlayer.seekToMs(clamped)
-                scheduleCloudStatePublish()
-            }
+            ActiveOutputMode.LOCAL_PHONE -> engine.seekToMs(clamped)
             ActiveOutputMode.CLOUD_REMOTE -> {
                 cloudClient.sendConnectCommand(
                     "SEEK",
@@ -755,7 +801,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = v.coerceIn(0f, 1f)
         _uiState.update { it.copy(volume = clamped) }
         when (_uiState.value.outputMode) {
-            ActiveOutputMode.LOCAL_PHONE -> standalonePlayer.setVolume(clamped)
+            ActiveOutputMode.LOCAL_PHONE -> engine.setVolume(clamped)
             ActiveOutputMode.CLOUD_REMOTE -> {
                 volumeDebounceJob?.cancel()
                 volumeDebounceJob = viewModelScope.launch(Dispatchers.IO) {
@@ -782,7 +828,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             lanClient.sendCommand("shuffle")
             return
         }
-        _uiState.update { it.copy(shuffle = !it.shuffle) }
+        engine.toggleShuffle()
     }
 
     fun cycleRepeat() {
@@ -790,18 +836,12 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             lanClient.sendCommand("repeat")
             return
         }
-        val next = when (_uiState.value.repeatMode) {
-            "off" -> "all"
-            "all" -> "one"
-            else -> "off"
-        }
-        _uiState.update { it.copy(repeatMode = next) }
+        engine.cycleRepeat()
     }
 
     fun setAudioFx(preset: AudioFxPreset) {
         sessionStore.saveAudioFx(preset)
-        _uiState.update { it.copy(audioFx = preset) }
-        standalonePlayer.applyAudioFx(preset)
+        engine.applyAudioFx(preset)
         showToast("Efek audio: ${preset.label}")
     }
 
@@ -822,17 +862,46 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(sleepTimerRemainingMin = if (remaining > 0) remaining else null) }
             }
             if (isActive) {
-                if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
-                    standalonePlayer.setPlaying(false)
-                } else {
-                    togglePlay()
-                }
+                if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.setPlaying(false) else togglePlay()
                 showToast("Sleep timer selesai — pemutaran dijeda")
             }
         }
     }
 
-    // ==================== LIBRARY & PLAYLISTS (LOCAL + CLOUD SYNC) ====================
+    // ==================== OFFLINE DOWNLOADS & LIBRARY ====================
+
+    fun toggleDownloadTrack(track: CanonicalTrack) {
+        _uiState.update { it.copy(contextMenuTrack = null) }
+        if (offlineManager.isDownloaded(track)) {
+            offlineManager.removeDownload(track)
+            showToast("Unduhan offline dihapus")
+        } else {
+            showToast("Mengunduh ${track.title} untuk offline...")
+            offlineManager.downloadTrack(track) { ok ->
+                viewModelScope.launch {
+                    showToast(if (ok) "✓ ${track.title} tersimpan offline" else "Gagal mengunduh ${track.title}")
+                }
+            }
+        }
+    }
+
+    fun downloadEntireCollection(tracks: List<CanonicalTrack>, label: String) {
+        if (tracks.isEmpty()) return
+        showToast("Mengunduh ${tracks.size} lagu dari $label...")
+        offlineManager.downloadPlaylist(tracks) { done, total ->
+            if (done == total) {
+                viewModelScope.launch { showToast("✓ Semua lagu $label tersimpan offline") }
+            }
+        }
+    }
+
+    fun setLibraryFilter(filter: LibraryFilter) {
+        _uiState.update { it.copy(libraryFilter = filter) }
+    }
+
+    fun updateCollectionSearch(query: String) {
+        _uiState.update { it.copy(collectionSearchQuery = query) }
+    }
 
     fun toggleLikeCurrent() {
         val tr = _uiState.value.currentTrack ?: return
@@ -840,6 +909,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleLikeTrack(track: CanonicalTrack) {
+        _uiState.update { it.copy(contextMenuTrack = null) }
         val cur = _uiState.value.likedTracks
         val exists = cur.any { it.stableKey == track.stableKey }
         val updated = if (exists) cur.filterNot { it.stableKey == track.stableKey } else listOf(track) + cur
@@ -847,7 +917,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(likedTracks = updated) }
         persistLocalLibrary()
         showToast(if (exists) "Dihapus dari Lagu Disukai" else "Disimpan ke Lagu Disukai")
-        if (_uiState.value.cloudUser != null && _uiState.value.cloudConfig.isConfigured) {
+        if (_uiState.value.cloudUser != null) {
             viewModelScope.launch { cloudClient.pushLikedTracks(updated, likedUpdatedAtMs) }
         }
     }
@@ -865,8 +935,23 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(playlists = listOf(pl) + it.playlists, addToPlaylistTrack = null) }
         persistLocalLibrary()
         showToast("Playlist \"$clean\" dibuat")
-        if (_uiState.value.cloudUser != null && _uiState.value.cloudConfig.isConfigured) {
+        if (_uiState.value.cloudUser != null) {
             viewModelScope.launch { cloudClient.pushPlaylist(pl) }
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val target = _uiState.value.playlists.firstOrNull { it.id == playlistId } ?: return
+        _uiState.update {
+            it.copy(
+                playlists = it.playlists.filterNot { p -> p.id == playlistId },
+                openPlaylistId = if (it.openPlaylistId == playlistId) null else it.openPlaylistId
+            )
+        }
+        persistLocalLibrary()
+        showToast("Playlist \"${target.name}\" dihapus")
+        if (_uiState.value.cloudUser != null) {
+            viewModelScope.launch { cloudClient.pushPlaylist(target, deleted = true) }
         }
     }
 
@@ -886,7 +971,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         persistLocalLibrary()
         if (changed != null) {
             showToast("Ditambahkan ke ${changed!!.name}")
-            if (_uiState.value.cloudUser != null && _uiState.value.cloudConfig.isConfigured) {
+            if (_uiState.value.cloudUser != null) {
                 viewModelScope.launch { cloudClient.pushPlaylist(changed!!) }
             }
         } else {
@@ -906,17 +991,21 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(playlists = updated) }
         persistLocalLibrary()
-        if (changed != null && _uiState.value.cloudUser != null && _uiState.value.cloudConfig.isConfigured) {
+        if (changed != null && _uiState.value.cloudUser != null) {
             viewModelScope.launch { cloudClient.pushPlaylist(changed!!) }
         }
     }
 
     fun openPlaylist(playlistId: String?) {
-        _uiState.update { it.copy(openPlaylistId = playlistId, openLikedView = false) }
+        _uiState.update { it.copy(openPlaylistId = playlistId, openLikedView = false, openOfflineView = false, collectionSearchQuery = "") }
     }
 
     fun openLikedSongs(open: Boolean) {
-        _uiState.update { it.copy(openLikedView = open, openPlaylistId = null) }
+        _uiState.update { it.copy(openLikedView = open, openPlaylistId = null, openOfflineView = false, collectionSearchQuery = "") }
+    }
+
+    fun openOfflineSongs(open: Boolean) {
+        _uiState.update { it.copy(openOfflineView = open, openPlaylistId = null, openLikedView = false, collectionSearchQuery = "") }
     }
 
     private fun persistLocalLibrary() {
@@ -931,29 +1020,18 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) { libraryStore.save(snap) }
     }
 
-    // ==================== NESS CLOUD ACCOUNT (SUPABASE) & SPOTIFY CONNECT ====================
+    // ==================== NESS ACCOUNT & MULTI-DEVICE SPOTIFY CONNECT ====================
 
-    fun saveCloudConfig(rawUrl: String, rawAnonKey: String) {
-        val cleanUrl = ProtocolParser.normalizeSupabaseUrl(rawUrl)
-        val cleanKey = rawAnonKey.trim()
-        if (cleanUrl.isBlank() || cleanKey.length < 20) {
-            _uiState.update { it.copy(cloudAuthError = "URL Supabase (https://...supabase.co) atau Anon Key belum valid.") }
-            return
+    fun updateThisDeviceName(newName: String) {
+        val clean = newName.trim().take(36)
+        if (clean.isEmpty()) return
+        sessionStore.saveCustomDeviceName(clean)
+        cloudClient.deviceName = clean
+        _uiState.update { it.copy(thisDeviceName = clean) }
+        if (_uiState.value.cloudUser != null) {
+            cloudClient.connectRealtime()
         }
-        val cfg = CloudConfig(cleanUrl, cleanKey)
-        sessionStore.saveCloudConfig(cfg)
-        cloudClient.configure(cfg, _uiState.value.cloudUser)
-        _uiState.update { it.copy(cloudConfig = cfg, cloudAuthError = "") }
-        showToast("Konfigurasi Supabase Cloud tersimpan")
-    }
-
-    fun applyCloudConfigLink(rawLink: String) {
-        val parsed = ProtocolParser.parseCloudConfigLink(rawLink)
-        if (parsed == null) {
-            _uiState.update { it.copy(cloudAuthError = "Tautan Cloud tidak valid. Salin dari NESS Desktop -> Pengaturan -> Akun Cloud.") }
-            return
-        }
-        saveCloudConfig(parsed.supabaseUrl, parsed.supabaseAnonKey)
+        showToast("Nama perangkat diubah ke $clean")
     }
 
     fun signInCloud(email: String, password: String) {
@@ -981,9 +1059,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(cloudAuthBusy = false, cloudUser = res.session, cloudAuthError = "") }
                 cloudClient.connectRealtime()
                 syncWithCloud(silent = false)
-                showToast("Akun dibuat & terhubung ke Cloud")
-            } else if (res.ok && res.needsEmailConfirm) {
-                _uiState.update { it.copy(cloudAuthBusy = false, cloudAuthError = res.error) }
+                showToast("Akun NESS aktif! Gunakan akun ini di perangkat lain.")
             } else {
                 _uiState.update { it.copy(cloudAuthBusy = false, cloudAuthError = res.error) }
             }
@@ -1003,16 +1079,16 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 activeDeviceLabel = if (it.outputMode == ActiveOutputMode.CLOUD_REMOTE) "HP Ini" else it.activeDeviceLabel
             )
         }
-        showToast("Keluar dari akun NESS Cloud")
+        showToast("Keluar dari akun NESS")
     }
 
     fun syncWithCloud(silent: Boolean = false) {
-        if (_uiState.value.cloudUser == null || !_uiState.value.cloudConfig.isConfigured) return
+        if (_uiState.value.cloudUser == null) return
         viewModelScope.launch {
             _uiState.update { it.copy(cloudSyncBusy = true) }
+            cloudClient.heartbeatDeviceRoster(_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE && _uiState.value.isPlaying)
             val pulled = cloudClient.pullLibrary()
             if (pulled != null) {
-                // Bidirectional merge by updatedAtMs (never wipes local playlists!)
                 val localMap = _uiState.value.playlists.associateBy { it.id }.toMutableMap()
                 val toPush = mutableListOf<LocalPlaylist>()
                 for (remotePl in pulled.playlists) {
@@ -1046,20 +1122,35 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                         playlists = mergedPlaylists,
                         likedTracks = mergedLiked,
                         cloudSyncBusy = false,
-                        lastSyncLabel = "Tersinkron (${mergedPlaylists.size} playlist)"
+                        lastSyncLabel = "Tersinkron · ${mergedPlaylists.size} playlist"
                     )
                 }
                 persistLocalLibrary()
-                if (!silent) showToast("Pustaka & playlist tersinkron dengan Cloud")
+                if (!silent) showToast("Pustaka & perangkat tersinkron")
             } else {
                 _uiState.update { it.copy(cloudSyncBusy = false) }
-                if (!silent) showToast("Sinkron Cloud gagal — cek jaringan atau tabel SQL")
+                if (!silent) showToast("Gagal menyinkronkan pustaka")
             }
 
-            // Also fetch last active multi-device session snapshot
             cloudClient.fetchPlaybackSession()?.let { sess ->
                 lastCloudRemoteSnapshot = sess
-                if (_uiState.value.currentTrack == null && sess.track != null) {
+                val isOtherPlaying = sess.activeDeviceId.isNotBlank() && sess.activeDeviceId != deviceId && sess.isPlaying
+                if (isOtherPlaying && !_uiState.value.isPlaying) {
+                    _uiState.update {
+                        it.copy(
+                            outputMode = ActiveOutputMode.CLOUD_REMOTE,
+                            activeDeviceLabel = sess.activeDeviceName.ifBlank { "Perangkat Lain" },
+                            cloudActiveDeviceId = sess.activeDeviceId,
+                            currentTrack = sess.track,
+                            queue = sess.queue.ifEmpty { listOfNotNull(sess.track) },
+                            queueIndex = sess.queueIndex,
+                            isPlaying = true,
+                            positionMs = sess.livePositionMs(),
+                            durationMs = sess.durationMs
+                        )
+                    }
+                    sess.track?.let { fetchLyricsForTrack(it) }
+                } else if (_uiState.value.currentTrack == null && sess.track != null) {
                     _uiState.update {
                         it.copy(
                             currentTrack = sess.track,
@@ -1080,18 +1171,18 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.outputMode != ActiveOutputMode.LOCAL_PHONE) return
         cloudPublishJob?.cancel()
         cloudPublishJob = viewModelScope.launch(Dispatchers.IO) {
-            if (!immediate) delay(350L)
+            if (!immediate) delay(320L)
             val s = _uiState.value
             val state = CloudPlaybackState(
                 activeDeviceId = deviceId,
-                activeDeviceName = cloudClient.deviceName,
+                activeDeviceName = s.thisDeviceName,
                 activeDeviceType = "android",
                 track = s.currentTrack,
                 queue = s.queue.take(30),
                 queueIndex = s.queueIndex,
                 isPlaying = s.isPlaying,
-                positionMs = standalonePlayer.currentPositionMs(),
-                durationMs = standalonePlayer.currentDurationMs().takeIf { it > 0L } ?: s.durationMs,
+                positionMs = engine.currentPositionMs(),
+                durationMs = engine.currentDurationMs().takeIf { it > 0L } ?: s.durationMs,
                 playbackRate = s.audioFx.speed.toDouble(),
                 volume = s.volume,
                 updatedAtMs = System.currentTimeMillis()
@@ -1100,20 +1191,15 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==================== SPOTIFY-CONNECT DEVICE SWITCHER ====================
-
     fun switchToThisPhone() {
         val s = _uiState.value
         val track = s.currentTrack
         val posMs = s.positionMs
-        val wasPlaying = s.isPlaying
-
         if (s.outputMode == ActiveOutputMode.CLOUD_REMOTE && s.cloudActiveDeviceId.isNotBlank()) {
             cloudClient.sendConnectCommand("RELEASE_PLAYBACK", s.cloudActiveDeviceId)
         } else if (s.outputMode == ActiveOutputMode.LAN_DESKTOP || s.outputMode == ActiveOutputMode.LAN_CAST) {
             lanClient.sendCommand("pause")
         }
-
         _uiState.update {
             it.copy(
                 outputMode = ActiveOutputMode.LOCAL_PHONE,
@@ -1123,16 +1209,15 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (track != null) {
-            playLocalTrack(
-                track = track,
-                queue = s.queue.ifEmpty { listOf(track) },
-                index = s.queueIndex.coerceIn(0, (s.queue.size - 1).coerceAtLeast(0)),
+            engine.playQueue(
+                tracks = s.queue.ifEmpty { listOf(track) },
+                startIndex = s.queueIndex.coerceIn(0, (s.queue.size - 1).coerceAtLeast(0)),
                 startPositionMs = posMs,
-                autoPlay = wasPlaying || true,
-                fetchRadio = s.queue.size <= 1
+                autoPlay = true,
+                fetchRadioIfSingle = s.queue.size <= 1
             )
         }
-        showToast("Pemutaran aktif di HP ini")
+        showToast("Suara dipindah ke HP ini")
     }
 
     fun transferToCloudDevice(target: CloudPresenceDevice) {
@@ -1141,18 +1226,19 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val s = _uiState.value
-        val curPos = if (s.outputMode == ActiveOutputMode.LOCAL_PHONE) standalonePlayer.currentPositionMs() else s.positionMs
-        val wasPlaying = s.isPlaying
-        standalonePlayer.setPlaying(false)
+        val curPos = if (s.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.currentPositionMs() else s.positionMs
+        engine.setPlaying(false)
 
-        val payload = JSONObject().apply {
-            if (s.currentTrack != null) put("track", s.currentTrack.toJson())
-            put("queue", JSONArray().apply { s.queue.take(30).forEach { put(it.toJson()) } })
-            put("queueIndex", s.queueIndex)
-            put("positionMs", curPos)
-            put("isPlaying", wasPlaying || s.currentTrack != null)
+        if (s.currentTrack != null) {
+            val payload = JSONObject().apply {
+                put("track", s.currentTrack.toJson())
+                put("queue", JSONArray().apply { s.queue.take(30).forEach { put(it.toJson()) } })
+                put("queueIndex", s.queueIndex)
+                put("positionMs", curPos)
+                put("isPlaying", true)
+            }
+            cloudClient.sendConnectCommand("TRANSFER_IN", target.deviceId, payload)
         }
-        cloudClient.sendConnectCommand("TRANSFER_IN", target.deviceId, payload)
         _uiState.update {
             it.copy(
                 outputMode = ActiveOutputMode.CLOUD_REMOTE,
@@ -1161,10 +1247,10 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 deviceSheetOpen = false
             )
         }
-        showToast("Memindahkan pemutaran ke ${target.deviceName}")
+        showToast("Mengendalikan & memutar di ${target.deviceName}")
     }
 
-    // ==================== HYBRID LAN & SMART TV BRIDGE (OPTIONAL) ====================
+    // ==================== OPTIONAL LAN & SMART TV BRIDGE ====================
 
     fun refreshLanDiscovery() {
         discovery.stopDiscovery()
@@ -1181,38 +1267,6 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(lanPairBusy = true, lanPairError = "") }
             val res = lanClient.pair(base, pin = pin)
-            if (res.ok && res.session != null) {
-                sessionStore.save(res.session)
-                _uiState.update {
-                    it.copy(
-                        lanPairBusy = false,
-                        lanPaired = true,
-                        lanDesktopName = res.session.desktopName,
-                        lanPairError = ""
-                    )
-                }
-                lanClient.connectWebSocket()
-                importPlaylistsFromLanDesktop()
-                showToast("Wi-Fi LAN terhubung ke ${res.session.desktopName}")
-            } else {
-                _uiState.update { it.copy(lanPairBusy = false, lanPairError = res.error) }
-            }
-        }
-    }
-
-    fun pairLanLink(rawLink: String) {
-        // Also auto-apply Cloud config if desktop link includes sbUrl/sbKey!
-        ProtocolParser.parseCloudConfigLink(rawLink)?.let { cfg ->
-            saveCloudConfig(cfg.supabaseUrl, cfg.supabaseAnonKey)
-        }
-        val parsed = ProtocolParser.parsePairUrl(rawLink)
-        if (parsed == null || parsed.pairToken.isBlank()) {
-            _uiState.update { it.copy(lanPairError = "Link HP tidak valid.") }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(lanPairBusy = true, lanPairError = "") }
-            val res = lanClient.pair(parsed.baseUrl, pairToken = parsed.pairToken)
             if (res.ok && res.session != null) {
                 sessionStore.save(res.session)
                 _uiState.update { it.copy(lanPairBusy = false, lanPaired = true, lanDesktopName = res.session.desktopName, lanPairError = "") }
@@ -1234,19 +1288,21 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             var importedCount = 0
             for (sum in summaries) {
                 val det = lanClient.fetchPlaylistDetail(sum.id) ?: continue
-                map[det.id] = LocalPlaylist(
+                val pl = LocalPlaylist(
                     id = det.id,
                     name = det.name,
                     cover = det.cover.ifBlank { det.tracks.firstOrNull()?.thumbnail.orEmpty() },
                     tracks = det.tracks,
                     updatedAtMs = System.currentTimeMillis()
                 )
+                map[det.id] = pl
+                if (_uiState.value.cloudUser != null) cloudClient.pushPlaylist(pl)
                 importedCount++
             }
             if (importedCount > 0) {
                 _uiState.update { it.copy(playlists = map.values.sortedByDescending { p -> p.updatedAtMs }) }
                 persistLocalLibrary()
-                showToast("$importedCount playlist PC (termasuk InterMood) tersimpan di HP")
+                showToast("$importedCount playlist PC tersimpan di HP & Cloud")
             }
         }
     }
@@ -1261,7 +1317,7 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun switchToLanDesktopOrTv(target: String, tvDevice: TvDevice? = null) {
-        standalonePlayer.setPlaying(false)
+        engine.setPlaying(false)
         val extra = buildMap<String, Any?> {
             put("target", target)
             if (tvDevice != null) put("deviceId", tvDevice.id)
@@ -1305,7 +1361,6 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         discovery.stopDiscovery()
-        standalonePlayer.release()
         lanPhoneAudio.release()
         cloudClient.disconnectRealtime()
         lanClient.disconnect()

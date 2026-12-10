@@ -34,18 +34,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import io.github.ness.mobile.data.AudioFxPreset
+import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.ui.ActiveOutputMode
 import io.github.ness.mobile.ui.MainTab
 import io.github.ness.mobile.ui.NessUiState
@@ -85,12 +95,6 @@ import io.github.ness.mobile.ui.components.liquidGlass
 import io.github.ness.mobile.ui.components.rememberDynamicAuraColors
 import io.github.ness.mobile.ui.theme.NessColors
 
-/**
- * Zero-Wall Standalone Liquid Glass Main Shell for NESS Music Mobile v2.0.
- * - Real Haze 1.6.10 GPU backdrop blur under Floating Mini-Player + Floating Glass Navigation Bar
- * - Dynamic Cover Aura tinting
- * - Spotify-Connect Device Switcher Sheet (HP Ini | Perangkat Akun Cloud | Smart TV LAN)
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell(
@@ -100,14 +104,13 @@ fun MainShell(
     val hazeState = remember { HazeState() }
     val activeArtUrl = vm.resolveArtworkUrl(uiState.currentTrack?.thumbnail)
     val aura = rememberDynamicAuraColors(activeArtUrl)
-    val bottomInsetDp = if (uiState.currentTrack != null) 168 else 98
+    val bottomInsetDp = if (uiState.currentTrack != null) 184 else 98
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(NessColors.Background)
     ) {
-        // Main Scrollable Content Layer (acts as Haze backdrop source for Liquid Glass floating chrome!)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -119,10 +122,7 @@ fun MainShell(
                     val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                     (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
                         slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * 28 })
-                        .togetherWith(
-                            fadeOut(tween(150)) +
-                                slideOutHorizontally(tween(150)) { -dir * 20 }
-                        )
+                        .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -dir * 20 })
                 },
                 label = "main_tab_switch"
             ) { tab ->
@@ -135,7 +135,7 @@ fun MainShell(
             }
         }
 
-        // Floating Liquid Glass Chrome Stack (Mini-Player + Floating Glass Pill Nav Bar)
+        // Floating Liquid Glass Chrome Stack (Mini-Player + Spotify-Connect Green Bar + Floating Nav Bar)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -155,6 +155,7 @@ fun MainShell(
                     artUrl = activeArtUrl,
                     hazeState = hazeState,
                     onExpand = { vm.setPlayerExpanded(true) },
+                    onOpenDevices = { vm.openDeviceSheet(true) },
                     onTogglePlay = { vm.togglePlay() },
                     onNext = { vm.nextTrack() }
                 )
@@ -202,7 +203,7 @@ fun MainShell(
             }
         }
 
-        // Quick Audio FX & Sleep Timer Sheet inside Player
+        // Quick Audio FX & Sleep Timer Sheet
         if (uiState.fxSheetOpen) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
@@ -212,6 +213,20 @@ fun MainShell(
                 contentColor = NessColors.TextPrimary
             ) {
                 QuickAudioFxSheet(uiState, vm)
+            }
+        }
+
+        // Rich Track Context Menu Sheet (`⋮` on any song!)
+        val ctxTrack = uiState.contextMenuTrack
+        if (ctxTrack != null) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { vm.openTrackContextMenu(null) },
+                sheetState = sheetState,
+                containerColor = NessColors.Surface,
+                contentColor = NessColors.TextPrimary
+            ) {
+                TrackContextMenuSheet(track = ctxTrack, uiState = uiState, vm = vm)
             }
         }
 
@@ -234,24 +249,6 @@ fun MainShell(
                 ) {
                     Text("Simpan ke Playlist", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = NessColors.TextPrimary)
                     Text("${pendingTrack.title} · ${pendingTrack.artist}", fontSize = 13.sp, color = NessColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
-                    Surface(
-                        onClick = {
-                            vm.enqueueTrack(pendingTrack)
-                            vm.openAddToPlaylistSheet(null)
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = NessColors.SurfaceRaised
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = NessColors.Emerald)
-                            Text("Tambahkan ke Antrean Berikutnya", color = NessColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
 
                     if (uiState.playlists.isEmpty()) {
                         OutlinedButton(
@@ -322,12 +319,115 @@ fun MainShell(
 }
 
 @Composable
+private fun TrackContextMenuSheet(
+    track: CanonicalTrack,
+    uiState: NessUiState,
+    vm: NessViewModel
+) {
+    val isLiked = uiState.isTrackLiked(track)
+    val isDownloaded = uiState.isTrackDownloaded(track)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CrossfadeCoverArt(
+                url = vm.resolveArtworkUrl(track.thumbnail),
+                modifier = Modifier.size(52.dp),
+                shape = RoundedCornerShape(12.dp),
+                iconSize = 20.dp
+            )
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = NessColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = NessColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        HorizontalDivider(color = NessColors.Border)
+
+        ContextMenuRow(
+            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+            label = "Putar Berikutnya",
+            onClick = { vm.playNextInQueue(track) }
+        )
+        ContextMenuRow(
+            icon = Icons.Rounded.Add,
+            label = "Tambahkan ke Antrean",
+            onClick = { vm.enqueueTrack(track) }
+        )
+        ContextMenuRow(
+            icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            label = if (isLiked) "Hapus dari Lagu Disukai" else "Simpan ke Lagu Disukai",
+            tint = if (isLiked) NessColors.HeartPink else NessColors.TextPrimary,
+            onClick = { vm.toggleLikeTrack(track) }
+        )
+        ContextMenuRow(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            label = "Simpan ke Playlist...",
+            onClick = { vm.openAddToPlaylistSheet(track) }
+        )
+        ContextMenuRow(
+            icon = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+            label = if (isDownloaded) "Hapus Unduhan Offline" else "Unduh untuk Mode Offline",
+            tint = if (isDownloaded) NessColors.Emerald else NessColors.TextPrimary,
+            onClick = { vm.toggleDownloadTrack(track) }
+        )
+        ContextMenuRow(
+            icon = Icons.Rounded.Radio,
+            label = "Mulai Radio Lagu Ini",
+            onClick = { vm.startTrackRadio(track) }
+        )
+        if (track.artist.isNotBlank()) {
+            ContextMenuRow(
+                icon = Icons.Rounded.PersonSearch,
+                label = "Lihat Lagu ${track.artist}",
+                onClick = {
+                    vm.openTrackContextMenu(null)
+                    vm.setPlayerExpanded(false)
+                    vm.runSearch(track.artist)
+                }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ContextMenuRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color = NessColors.TextPrimary,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
 private fun LiquidGlassMiniPlayer(
     uiState: NessUiState,
     aura: AuraPaletteColors,
     artUrl: String?,
     hazeState: HazeState,
     onExpand: () -> Unit,
+    onOpenDevices: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit
 ) {
@@ -336,6 +436,7 @@ private fun LiquidGlassMiniPlayer(
         (uiState.positionMs.toFloat() / uiState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    val isRemotePlaying = uiState.outputMode != ActiveOutputMode.LOCAL_PHONE
 
     Box(
         modifier = Modifier
@@ -344,7 +445,7 @@ private fun LiquidGlassMiniPlayer(
                 hazeState = hazeState,
                 shape = RoundedCornerShape(20.dp),
                 tintColor = aura.secondary,
-                tintAlpha = 0.56f,
+                tintAlpha = 0.58f,
                 blurRadius = 26.dp
             )
             .pointerInput(Unit) {
@@ -367,7 +468,7 @@ private fun LiquidGlassMiniPlayer(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 CrossfadeCoverArt(
                     url = artUrl,
@@ -385,18 +486,26 @@ private fun LiquidGlassMiniPlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${track.artist} · ${uiState.activeDeviceLabel}",
-                        color = Color.White.copy(alpha = 0.72f),
+                        text = track.artist,
+                        color = Color.White.copy(alpha = 0.74f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                BouncyIconButton(
+                    icon = Icons.Rounded.SpeakerGroup,
+                    contentDescription = "Perangkat Connect",
+                    onClick = onOpenDevices,
+                    tint = if (isRemotePlaying) NessColors.Emerald else Color.White.copy(alpha = 0.80f),
+                    size = 36.dp,
+                    iconSize = 19.dp
+                )
                 if (uiState.isBuffering) {
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.padding(end = 6.dp).size(22.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp).size(22.dp)
                     )
                 } else {
                     BouncyIconButton(
@@ -414,15 +523,39 @@ private fun LiquidGlassMiniPlayer(
                     contentDescription = "Lagu berikutnya",
                     onClick = onNext,
                     tint = Color.White.copy(alpha = 0.88f),
-                    size = 38.dp,
+                    size = 36.dp,
                     iconSize = 24.dp,
                     haptic = true
                 )
             }
+
+            // Iconic Spotify-Connect Emerald Banner when controlling another device!
+            if (isRemotePlaying) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(NessColors.Emerald.copy(alpha = 0.22f))
+                        .clickable { onOpenDevices() }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.SpeakerGroup, contentDescription = null, tint = NessColors.Emerald, modifier = Modifier.size(13.dp))
+                    Text(
+                        text = "Memutar di ${uiState.activeDeviceLabel} · Ketuk untuk ganti perangkat",
+                        color = NessColors.Emerald,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(2.2.dp),
-                color = Color.White,
+                color = if (isRemotePlaying) NessColors.Emerald else Color.White,
                 trackColor = Color.White.copy(alpha = 0.16f)
             )
         }
@@ -514,7 +647,7 @@ private fun SpotifyConnectDeviceSheet(uiState: NessUiState, vm: NessViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("NESS Connect", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NessColors.TextPrimary)
+            Text("Hubungkan ke Perangkat", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NessColors.TextPrimary)
             if (uiState.lanPaired) {
                 OutlinedButton(
                     onClick = { vm.scanSmartTvs() },
@@ -527,33 +660,31 @@ private fun SpotifyConnectDeviceSheet(uiState: NessUiState, vm: NessViewModel) {
             }
         }
         Text(
-            text = "Pilih perangkat pemutar aktif — sinkron lewat akun NESS Cloud lintas internet atau Wi-Fi rumah.",
+            text = "Hanya 1 perangkat yang mengeluarkan suara — perangkat lain di akun yang sama otomatis menjadi pengendali.",
             color = NessColors.TextMuted,
             fontSize = 12.sp
         )
 
-        // 1. This Phone (Always available!)
         ConnectDeviceRow(
             icon = Icons.Rounded.Smartphone,
-            title = "HP Ini (Pemutar Mandiri)",
-            subtitle = "Media3 ExoPlayer · offline cache & layar mati",
+            title = "${uiState.thisDeviceName} (HP Ini)",
+            subtitle = "Speaker / Headset Bluetooth HP ini",
             active = uiState.outputMode == ActiveOutputMode.LOCAL_PHONE,
-            badge = "Putar di HP",
+            badge = "Putar di Sini",
             onClick = { vm.switchToThisPhone() }
         )
 
-        // 2. Online Devices signed into the SAME NESS Cloud Account (Spotify Connect across 4G/Wi-Fi!)
         val otherCloudDevices = uiState.onlineCloudDevices.filterNot { it.isSelf }
         if (otherCloudDevices.isNotEmpty()) {
-            Text("Perangkat Akun NESS Cloud (Online)", color = NessColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Text("Perangkat Akun ${uiState.cloudUser?.displayName.orEmpty()} (Online)", color = NessColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             otherCloudDevices.forEach { dev ->
                 val isActive = uiState.outputMode == ActiveOutputMode.CLOUD_REMOTE && uiState.cloudActiveDeviceId == dev.deviceId
                 ConnectDeviceRow(
                     icon = if (dev.deviceType == "desktop") Icons.Rounded.Computer else Icons.Rounded.Smartphone,
                     title = dev.deviceName,
-                    subtitle = "Akun sama · Realtime Cloud Connect (4G / Wi-Fi)",
+                    subtitle = "Terhubung lewat Akun NESS (4G / Wi-Fi)",
                     active = isActive,
-                    badge = "Pindah",
+                    badge = "Pindahkan",
                     onClick = { vm.transferToCloudDevice(dev) }
                 )
             }
@@ -572,21 +703,26 @@ private fun SpotifyConnectDeviceSheet(uiState: NessUiState, vm: NessViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = NessColors.Blue)
+                    Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = NessColors.Emerald)
                     Column(Modifier.weight(1f)) {
-                        Text("Login Akun NESS Cloud", color = NessColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Masuk akun sama di Laptop & HP untuk Connect lintas 4G/Wi-Fi", color = NessColors.TextMuted, fontSize = 12.sp)
+                        Text("Masuk Akun NESS", color = NessColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Pakai 1 akun di semua HP & PC untuk mengendalikan pemutaran antar perangkat", color = NessColors.TextMuted, fontSize = 12.sp)
                     }
                 }
             }
+        } else {
+            Text(
+                text = "Buka NESS di HP lain atau Laptop PC dengan akun ${uiState.cloudUser.email} agar langsung muncul di daftar ini.",
+                color = NessColors.TextMuted,
+                fontSize = 12.sp
+            )
         }
 
-        // 3. Hybrid Wi-Fi LAN Desktop & Smart TVs (when paired on home Wi-Fi)
         if (uiState.lanPaired) {
             HorizontalDivider(color = NessColors.Border, modifier = Modifier.padding(vertical = 2.dp))
             ConnectDeviceRow(
                 icon = Icons.Rounded.Computer,
-                title = "${uiState.lanDesktopName} (Wi-Fi LAN)",
+                title = "${uiState.lanDesktopName} (LAN)",
                 subtitle = "Speaker / Bluetooth PC lokal",
                 active = uiState.outputMode == ActiveOutputMode.LAN_DESKTOP,
                 badge = "Kontrol",

@@ -1,5 +1,6 @@
 package io.github.ness.mobile
 
+import io.github.ness.mobile.data.AppUpdater
 import io.github.ness.mobile.data.AudioFxPreset
 import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.data.ProtocolParser
@@ -96,6 +97,11 @@ class ProtocolParserTest {
 
         assertEquals(AudioFxPreset.SLOWED, AudioFxPreset.fromId("slowed"))
         assertEquals(AudioFxPreset.NORMAL, AudioFxPreset.fromId("unknown"))
+
+        assertTrue(AppUpdater.isNewerSemver("2.2.0", "2.1.0"))
+        assertTrue(AppUpdater.isNewerSemver("3.0.0", "2.9.9"))
+        assertFalse(AppUpdater.isNewerSemver("2.1.0", "2.1.0"))
+        assertFalse(AppUpdater.isNewerSemver("2.0.0", "2.1.0"))
     }
 
     @Test

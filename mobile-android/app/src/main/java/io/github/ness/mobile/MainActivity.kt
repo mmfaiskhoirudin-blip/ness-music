@@ -11,8 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ness.mobile.ui.MainTab
 import io.github.ness.mobile.ui.NessViewModel
@@ -43,24 +47,37 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NessMobileTheme {
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_START -> vm.setUiVisible(true)
+                            Lifecycle.Event.ON_STOP -> vm.setUiVisible(false)
+                            else -> {}
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
                 val uiState by vm.uiState.collectAsStateWithLifecycle()
 
-                // Natural Android hierarchical back navigation
                 BackHandler(
                     enabled = uiState.playerExpanded ||
                         uiState.openPlaylistId != null ||
                         uiState.openLikedView ||
+                        uiState.openOfflineView ||
                         uiState.activeTab != MainTab.HOME
                 ) {
                     when {
                         uiState.playerExpanded -> vm.setPlayerExpanded(false)
                         uiState.openPlaylistId != null -> vm.openPlaylist(null)
                         uiState.openLikedView -> vm.openLikedSongs(false)
+                        uiState.openOfflineView -> vm.openOfflineSongs(false)
                         uiState.activeTab != MainTab.HOME -> vm.selectTab(MainTab.HOME)
                     }
                 }
 
-                // Zero-wall standalone music player entry!
                 MainShell(uiState = uiState, vm = vm)
             }
         }

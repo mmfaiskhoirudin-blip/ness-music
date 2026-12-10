@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        val cleanText = keystorePropsFile.readText(Charsets.UTF_8).trimStart('\uFEFF')
+        load(cleanText.reader())
+    }
+}
+val hasReleaseKeystore = keystoreProps.getProperty("storeFile")
+    ?.let { file(it).exists() } == true
 
 android {
     namespace = "io.github.ness.mobile"
@@ -12,20 +24,47 @@ android {
         applicationId = "io.github.ness.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Official Built-In NESS Cloud Backend (Singapore ap-southeast-1) — Zero user setup needed!
+        buildConfigField("String", "DEFAULT_SUPABASE_URL", "\"https://qvicuwfznfakdmbghwoh.supabase.co\"")
+        buildConfigField(
+            "String",
+            "DEFAULT_SUPABASE_ANON_KEY",
+            "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2aWN1d2Z6bmZha2RtYmdod29oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTE1NTEsImV4cCI6MjExMjQ4NzU1MX0.GpWKkEyzuXsEYv_P7UkmzOKPGrxeCpQbfOA9ArmBzIs\""
+        )
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -66,11 +105,12 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Real Backdrop Liquid Glass Blur (Haze 1.6.10 — native Compose 1.8 / Kotlin 2.1)
+    // Real Backdrop Liquid Glass Blur (Haze 1.6.10)
     implementation("dev.chrisbanes.haze:haze:1.6.10")
     implementation("dev.chrisbanes.haze:haze-materials:1.6.10")
 
