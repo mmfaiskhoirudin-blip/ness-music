@@ -1,7 +1,7 @@
 {
   "name": "ness-music",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "NESS Music",
   "repository": {
     "type": "git",
@@ -18,7 +18,7 @@
     "dist:win": "node scripts/build-check.js && electron-builder --win",
     "dist:dir": "node scripts/build-check.js && electron-builder --dir",
     "lint": "node scripts/build-check.js",
-    "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/bento-modules-contract.test.js scripts/canonical-track.test.js scripts/connect-hub.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/stream-guard.test.js scripts/port-isolation.test.js scripts/server-routes-contract.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js",
+    "test": "node --test scripts/web-bridge.test.js scripts/bento-logic.test.js scripts/bento-modules-contract.test.js scripts/canonical-track.test.js scripts/connect-hub.test.js scripts/stats.test.js scripts/stream-matcher.test.js scripts/stream-guard.test.js scripts/port-isolation.test.js scripts/server-routes-contract.test.js scripts/lyrics-aligner.test.js scripts/taste-engine.test.js scripts/search-suggest.test.js scripts/window-lifecycle-contract.test.js",
     "clean": "rm -rf dist"
   },
   "build": {
@@ -36,7 +36,7 @@
       "assets/icon.ico",
       "assets/icon.png"
     ],
-    "compression": "maximum",
+    "compression": "normal",
     "directories": {
       "output": "dist"
     },

@@ -194,29 +194,90 @@ if (process.argv.includes('lyrics') || process.argv.includes('--lyrics')) {
 }
 
 function runGUI() {
-  const { startServer, PORT, getServerToken } = require('../server/server');
-  const discordRPC = require('./discord');
-
   let mainWindow = null;
   const allowMulti = !!readStartupConfig().multiInstance;
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock && !allowMulti) { app.quit(); return; }
   if (!gotLock && allowMulti) app.setPath('userData', `${app.getPath('userData')}-instance-${process.pid}`);
+
+  const { startServer, PORT, getServerToken } = require('../server/server');
+  const discordRPC = require('./discord');
+
   let youtubePlaybackWindow = null;
-  app.on('second-instance', () => {
-    if (allowMulti) return;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    }
-  });
   let serverPort = PORT;
   let tray = null;
   let isQuitting = false;
   let trayOnClose = process.platform !== 'linux';
   let isMiniWindow = false;
   let preMiniBounds = null;
+  let isCreatingWindow = false;
+  let pendingActivateOnReady = false;
+  let lastMainRevealAt = 0;
+
+  function hasVisibleDisplayOverlap(bounds) {
+    if (!bounds || ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite)) return false;
+    if (bounds.width < 400 || bounds.height < 300) return false;
+    const right = bounds.x + bounds.width;
+    const bottom = bounds.y + bounds.height;
+    return screen.getAllDisplays().some((d) => {
+      const wa = d && d.workArea;
+      if (!wa) return false;
+      const overlapW = Math.min(right, wa.x + wa.width) - Math.max(bounds.x, wa.x);
+      const overlapH = Math.min(bottom, wa.y + wa.height) - Math.max(bounds.y, wa.y);
+      return overlapW >= 120 && overlapH >= 80;
+    });
+  }
+
+  function bringMainWindowToFront() {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      pendingActivateOnReady = true;
+      if (app.isReady() && !isCreatingWindow && !isQuitting) {
+        createWindow();
+      }
+      return;
+    }
+    islandSuppressedUntilFocus = false;
+    try { mainWindow.setSkipTaskbar(false); } catch (_) {}
+    if (!isMiniWindow && !mainWindow.isMaximized() && !mainWindow.isFullScreen()) {
+      try {
+        const cur = mainWindow.getBounds();
+        if (!hasVisibleDisplayOverlap(cur)) {
+          mainWindow.setBounds(clampBoundsToDisplay(cur));
+        }
+      } catch (_) {}
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    lastMainRevealAt = Date.now();
+    if (process.platform === 'win32') {
+      const keepOnTop = Boolean(isMiniWindow);
+      try {
+        mainWindow.setAlwaysOnTop(true);
+        if (typeof mainWindow.moveTop === 'function') mainWindow.moveTop();
+        mainWindow.show();
+        mainWindow.focus();
+      } catch (_) {}
+      setTimeout(() => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.setAlwaysOnTop(keepOnTop);
+            mainWindow.focus();
+          }
+        } catch (_) {}
+      }, 180);
+    } else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    if (typeof syncOsIslandVisibility === 'function') {
+      syncOsIslandVisibility();
+    }
+  }
+
+  app.on('second-instance', () => {
+    if (allowMulti) return;
+    bringMainWindowToFront();
+  });
 
   const windowStatePath = path.join(app.getPath('userData'), 'window-state.json');
   const CACHE_FILE = path.join(app.getPath('userData'), 'cache.json');
@@ -501,176 +562,182 @@ function runGUI() {
   }
 
   async function createWindow() {
-    serverPort = await startServer(PORT);
-    // Virgin-PC online readiness: auto-download yt-dlp & ffmpeg in background if missing on a fresh machine
-    if (!resolveBinary('yt-dlp') || !resolveBinary('ffmpeg')) {
-      setTimeout(() => {
-        try {
-          require('../server/tools').ensureTools().catch(() => {});
-        } catch (_) {}
-      }, 1500).unref();
-    }
-    const firstRun = !tutorialDone();
-    const initialBounds = getResponsiveWindowBounds();
-    const savedState = readWindowState();
-
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const scaleFactor = primaryDisplay.scaleFactor;
-
-    mainWindow = new BrowserWindow({
-      x: initialBounds.x,
-      y: initialBounds.y,
-      width: initialBounds.width,
-      height: initialBounds.height,
-      minWidth: 800,
-      minHeight: 540,
-                                   backgroundColor: '#07060b',
-                                   title: 'NESS',
-                                   icon: resolveAppIconPath(),
-                                   frame: IS_MAC,
-                                   titleBarStyle: IS_MAC ? 'hiddenInset' : 'hidden',
-                                   ...(IS_MAC ? { trafficLightPosition: { x: 14, y: 13 } } : {}),
-                                   show: false,
-                                   useContentSize: true,
-                                   webPreferences: {
-                                     preload: path.join(__dirname, 'preload.js'),
-                                   additionalArguments: [`--riff-token=${getServerToken()}`, `--ness-port=${serverPort}`],
-                                   nodeIntegration: false,
-                                   contextIsolation: true,
-                                   webSecurity: true,
-                                   backgroundThrottling: false,
-                                   spellcheck: false
-                                   }
-    });
-
-    if (savedState?.isMaximized) {
-      mainWindow.maximize();
-    }
-    activeMainWindowRef = mainWindow;
-    mainWindow.on('closed', () => {
-      if (activeMainWindowRef === mainWindow) activeMainWindowRef = null;
-    });
-
-    // Zero-glitch boot gate: wait for BOTH ready-to-show AND NESS Bento UI ready IPC (with 2.6s failsafe)
-    let readyToShowFired = false;
-    let uiReadyFired = false;
-    let mainShownOnce = false;
-    let showFailsafeTimer = null;
-    const revealMainWindow = () => {
-      if (mainShownOnce || !mainWindow || mainWindow.isDestroyed()) return;
-      mainShownOnce = true;
-      if (showFailsafeTimer) {
-        clearTimeout(showFailsafeTimer);
-        showFailsafeTimer = null;
+    if (isCreatingWindow || (mainWindow && !mainWindow.isDestroyed())) return;
+    isCreatingWindow = true;
+    try {
+      serverPort = await startServer(PORT);
+      // Virgin-PC online readiness: auto-download yt-dlp & ffmpeg in background if missing on a fresh machine
+      if (!resolveBinary('yt-dlp') || !resolveBinary('ffmpeg')) {
+        setTimeout(() => {
+          try {
+            require('../server/tools').ensureTools().catch(() => {});
+          } catch (_) {}
+        }, 1500).unref();
       }
-      mainWindow.show();
-    };
-    showFailsafeTimer = setTimeout(revealMainWindow, 2600);
+      const firstRun = !tutorialDone();
+      const initialBounds = getResponsiveWindowBounds();
+      const savedState = readWindowState();
 
-    mainWindow.once('ready-to-show', () => {
-      readyToShowFired = true;
-      if (uiReadyFired) revealMainWindow();
-    });
-
-    ipcMain.removeAllListeners('ness-ui-ready');
-    ipcMain.on('ness-ui-ready', () => {
-      uiReadyFired = true;
-      if (readyToShowFired || (mainWindow && !mainWindow.isDestroyed())) {
-        revealMainWindow();
-      }
-    });
-
-    let _trimDebounceTimer = null;
-    const scheduleWindowTrim = (delayMs = 1500) => {
-      if (_trimDebounceTimer) clearTimeout(_trimDebounceTimer);
-      _trimDebounceTimer = setTimeout(() => {
-        _trimDebounceTimer = null;
-        performAppMemoryTrim();
-      }, delayMs);
-    };
-
-    mainWindow.on('blur', () => scheduleWindowTrim(1500));
-    mainWindow.on('minimize', () => scheduleWindowTrim(400));
-    mainWindow.on('hide', () => scheduleWindowTrim(400));
-
-    // Always boot straight into NESS Bento UI (no legacy Riff onboarding wizard flash)
-    if (firstRun) {
-      try { markTutorialDone(); } catch (_) {}
-    }
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
-
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
-      return { action: 'deny' };
-    });
-
-    mainWindow.webContents.on('did-finish-load', () => {
-      try {
-        const curUrl = mainWindow.webContents.getURL() || '';
-        if (curUrl.includes('index.html')) {
-          if (mainWindow.webContents.navigationHistory?.clear) {
-            mainWindow.webContents.navigationHistory.clear();
-          } else if (mainWindow.webContents.clearHistory) {
-            mainWindow.webContents.clearHistory();
-          }
+      mainWindow = new BrowserWindow({
+        x: initialBounds.x,
+        y: initialBounds.y,
+        width: initialBounds.width,
+        height: initialBounds.height,
+        minWidth: 800,
+        minHeight: 540,
+        backgroundColor: '#07060b',
+        title: 'NESS',
+        icon: resolveAppIconPath(),
+        frame: IS_MAC,
+        titleBarStyle: IS_MAC ? 'hiddenInset' : 'hidden',
+        ...(IS_MAC ? { trafficLightPosition: { x: 14, y: 13 } } : {}),
+        show: false,
+        useContentSize: true,
+        webPreferences: {
+          preload: path.join(__dirname, 'preload.js'),
+          additionalArguments: [`--riff-token=${getServerToken()}`, `--ness-port=${serverPort}`],
+          nodeIntegration: false,
+          contextIsolation: true,
+          webSecurity: true,
+          backgroundThrottling: false,
+          spellcheck: false
         }
-      } catch (_) {}
-    });
+      });
 
-    mainWindow.on('minimize', () => {
-      safeSend(mainWindow, 'window-visibility', false);
-      syncOsIslandVisibility();
-      if (global.gc) global.gc();
-    });
-
-    mainWindow.on('blur', () => {
-      syncOsIslandVisibility();
-      if (global.gc) global.gc();
-    });
-
-    mainWindow.on('focus', () => {
-      islandSuppressedUntilFocus = false;
-      syncOsIslandVisibility();
-    });
-
-    mainWindow.on('restore', () => {
-      safeSend(mainWindow, 'window-visibility', true);
-      syncOsIslandVisibility();
-      scheduleWindowsThumbarSync(lastThumbarPlaying);
-    });
-
-    mainWindow.on('hide', () => {
-      safeSend(mainWindow, 'window-visibility', false);
-      syncOsIslandVisibility();
-    });
-
-    mainWindow.on('show', () => {
-      safeSend(mainWindow, 'window-visibility', true);
-      syncOsIslandVisibility();
-      scheduleWindowsThumbarSync(lastThumbarPlaying);
-    });
-    mainWindow.once('focus', () => {
-      scheduleWindowsThumbarSync(lastThumbarPlaying);
-    });
-    mainWindow.on('resize', persistWindowState);
-    mainWindow.on('move', persistWindowState);
-    mainWindow.on('maximize', persistWindowState);
-    mainWindow.on('unmaximize', persistWindowState);
-    mainWindow.on('enter-full-screen', persistWindowState);
-    mainWindow.on('leave-full-screen', persistWindowState);
-    mainWindow.on('close', (e) => {
-      persistWindowState();
-      if (trayOnClose && tray && !isQuitting) {
-        e.preventDefault();
-        mainWindow.hide();
-        syncOsIslandVisibility();
-      } else if (islandWindow && !islandWindow.isDestroyed()) {
-        try { islandWindow.destroy(); } catch (_) {}
-        islandWindow = null;
+      if (savedState?.isMaximized) {
+        mainWindow.maximize();
       }
-    });
+      activeMainWindowRef = mainWindow;
+      mainWindow.on('closed', () => {
+        if (activeMainWindowRef === mainWindow) activeMainWindowRef = null;
+      });
 
-    discordRPC.initRPC();
+      // Zero-glitch boot gate: wait for BOTH ready-to-show AND NESS Bento UI ready IPC (with 1.2s failsafe)
+      let readyToShowFired = false;
+      let uiReadyFired = false;
+      let mainShownOnce = false;
+      let showFailsafeTimer = null;
+      const revealMainWindow = () => {
+        if (mainShownOnce || !mainWindow || mainWindow.isDestroyed()) return;
+        mainShownOnce = true;
+        if (showFailsafeTimer) {
+          clearTimeout(showFailsafeTimer);
+          showFailsafeTimer = null;
+        }
+        pendingActivateOnReady = false;
+        bringMainWindowToFront();
+      };
+      showFailsafeTimer = setTimeout(revealMainWindow, 1200);
+
+      mainWindow.once('ready-to-show', () => {
+        readyToShowFired = true;
+        if (uiReadyFired || pendingActivateOnReady) revealMainWindow();
+      });
+
+      ipcMain.removeAllListeners('ness-ui-ready');
+      ipcMain.on('ness-ui-ready', () => {
+        uiReadyFired = true;
+        if (readyToShowFired || (mainWindow && !mainWindow.isDestroyed())) {
+          revealMainWindow();
+        }
+      });
+
+      let _trimDebounceTimer = null;
+      const scheduleWindowTrim = (delayMs = 1500) => {
+        if (_trimDebounceTimer) clearTimeout(_trimDebounceTimer);
+        _trimDebounceTimer = setTimeout(() => {
+          _trimDebounceTimer = null;
+          performAppMemoryTrim();
+        }, delayMs);
+      };
+
+      mainWindow.on('blur', () => scheduleWindowTrim(1500));
+      mainWindow.on('minimize', () => scheduleWindowTrim(400));
+      mainWindow.on('hide', () => scheduleWindowTrim(400));
+
+      // Always boot straight into NESS Bento UI (no legacy Riff onboarding wizard flash)
+      if (firstRun) {
+        try { markTutorialDone(); } catch (_) {}
+      }
+      mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+      mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+        shell.openExternal(url);
+        return { action: 'deny' };
+      });
+
+      mainWindow.webContents.on('did-finish-load', () => {
+        try {
+          const curUrl = mainWindow.webContents.getURL() || '';
+          if (curUrl.includes('index.html')) {
+            if (mainWindow.webContents.navigationHistory?.clear) {
+              mainWindow.webContents.navigationHistory.clear();
+            } else if (mainWindow.webContents.clearHistory) {
+              mainWindow.webContents.clearHistory();
+            }
+          }
+        } catch (_) {}
+      });
+
+      mainWindow.on('minimize', () => {
+        safeSend(mainWindow, 'window-visibility', false);
+        syncOsIslandVisibility();
+        if (global.gc) global.gc();
+      });
+
+      mainWindow.on('blur', () => {
+        syncOsIslandVisibility();
+        if (global.gc) global.gc();
+      });
+
+      mainWindow.on('focus', () => {
+        islandSuppressedUntilFocus = false;
+        syncOsIslandVisibility();
+      });
+
+      mainWindow.on('restore', () => {
+        safeSend(mainWindow, 'window-visibility', true);
+        syncOsIslandVisibility();
+        scheduleWindowsThumbarSync(lastThumbarPlaying);
+      });
+
+      mainWindow.on('hide', () => {
+        safeSend(mainWindow, 'window-visibility', false);
+        syncOsIslandVisibility();
+        updateTrayMenu();
+      });
+
+      mainWindow.on('show', () => {
+        safeSend(mainWindow, 'window-visibility', true);
+        syncOsIslandVisibility();
+        scheduleWindowsThumbarSync(lastThumbarPlaying);
+        updateTrayMenu();
+      });
+      mainWindow.once('focus', () => {
+        scheduleWindowsThumbarSync(lastThumbarPlaying);
+      });
+      mainWindow.on('resize', persistWindowState);
+      mainWindow.on('move', persistWindowState);
+      mainWindow.on('maximize', persistWindowState);
+      mainWindow.on('unmaximize', persistWindowState);
+      mainWindow.on('enter-full-screen', persistWindowState);
+      mainWindow.on('leave-full-screen', persistWindowState);
+      mainWindow.on('close', (e) => {
+        persistWindowState();
+        if (trayOnClose && tray && !isQuitting) {
+          e.preventDefault();
+          mainWindow.hide();
+          syncOsIslandVisibility();
+        } else if (islandWindow && !islandWindow.isDestroyed()) {
+          try { islandWindow.destroy(); } catch (_) {}
+          islandWindow = null;
+        }
+      });
+
+      discordRPC.initRPC();
+    } finally {
+      isCreatingWindow = false;
+    }
   }
 
   // ==========================================================================
@@ -1069,12 +1136,7 @@ function runGUI() {
       return;
     }
     if (cmd.action === 'focus-main') {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        islandSuppressedUntilFocus = false;
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-      }
+      bringMainWindowToFront();
       return;
     }
     if (cmd.action === 'next' || cmd.action === 'prev' || cmd.action === 'seek' || cmd.action === 'toggle-play') {
@@ -3158,13 +3220,19 @@ function runGUI() {
       function updateTrayMenu() {
         if (!tray) return;
         try {
+          const isVis = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible());
           const contextMenu = Menu.buildFromTemplate([
             {
-              label: 'Tampilkan / Sembunyikan NESS',
+              label: 'Buka NESS',
               click: () => {
-                if (!mainWindow || mainWindow.isDestroyed()) return;
-                if (mainWindow.isVisible()) mainWindow.hide();
-                else { mainWindow.show(); mainWindow.focus(); }
+                bringMainWindowToFront();
+              }
+            },
+            {
+              label: 'Sembunyikan ke Tray',
+              enabled: isVis,
+              click: () => {
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
               }
             },
             {
@@ -3204,9 +3272,14 @@ function runGUI() {
           tray.setToolTip('NESS');
           updateTrayMenu();
           tray.on('click', () => {
-            if (!mainWindow || mainWindow.isDestroyed()) return;
-            if (mainWindow.isVisible()) mainWindow.hide();
-            else { mainWindow.show(); mainWindow.focus(); }
+            if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || mainWindow.isMinimized() || !mainWindow.isFocused()) {
+              bringMainWindowToFront();
+            } else if ((Date.now() - lastMainRevealAt) >= 450) {
+              mainWindow.hide();
+            }
+          });
+          tray.on('double-click', () => {
+            bringMainWindowToFront();
           });
         } catch (err) {
           console.warn('Tray creation failed:', err);
@@ -3299,15 +3372,9 @@ function runGUI() {
         createWindow();
         syncGlobalShortcuts();
         registerIslandPassthroughShortcut();
-        if (tutorialDone()) require('./updater').initUpdater(() => mainWindow);
+        if (tutorialDone()) require('./updater').initUpdater(() => mainWindow, () => { isQuitting = true; });
         app.on('activate', () => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            if (mainWindow.isMinimized()) mainWindow.restore();
-            mainWindow.show();
-            mainWindow.focus();
-          } else {
-            createWindow();
-          }
+          bringMainWindowToFront();
         });
       });
 

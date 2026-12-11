@@ -28,7 +28,12 @@ function isNewer(latest, current) {
   return false;
 }
 
-function initUpdater(getWindow) {
+function initUpdater(getWindow, onPrepareQuit) {
+  const prepareQuit = () => {
+    try {
+      if (typeof onPrepareQuit === 'function') onPrepareQuit();
+    } catch (_) {}
+  };
   const ignoreFile = path.join(app.getPath('userData'), 'ignored-update.json');
   const pkg = require('../../package.json');
   if (pkg.version) {
@@ -132,6 +137,7 @@ function initUpdater(getWindow) {
       try {
         fs.chmodSync(tmpFile, 0o755);
         fs.copyFileSync(tmpFile, process.env.APPIMAGE);
+        prepareQuit();
         app.relaunch();
         app.exit(0);
       } catch (e) {
@@ -153,6 +159,7 @@ function initUpdater(getWindow) {
             stdio: 'ignore'
           });
           child.unref();
+          prepareQuit();
           app.exit(0);
         } else {
           const child = spawn(tmpFile, ['/S', '--force-run'], {
@@ -160,6 +167,7 @@ function initUpdater(getWindow) {
             stdio: 'ignore'
           });
           child.unref();
+          prepareQuit();
           app.exit(0);
         }
       } catch (e) {
@@ -206,6 +214,14 @@ function initUpdater(getWindow) {
           }
         } else if (process.platform === 'linux' && process.env.APPIMAGE) {
           matchedAsset = assets.find(a => a.name && a.name.endsWith('.AppImage'));
+        }
+
+        if ((process.platform === 'win32' || (process.platform === 'linux' && !!process.env.APPIMAGE)) && !matchedAsset) {
+          if (manualCheck) {
+            send('update-not-available', { version: currentVersion });
+          }
+          manualCheck = false;
+          return;
         }
 
         const canInstallFromAsset = (process.platform === 'win32' || (process.platform === 'linux' && !!process.env.APPIMAGE)) && !!matchedAsset;
@@ -323,10 +339,15 @@ function initUpdater(getWindow) {
 
       autoUpdater.on('download-progress', (p) => send('update-progress', { percent: Math.round(p.percent) }));
 
+      autoUpdater.on('before-quit-for-update', () => {
+        prepareQuit();
+      });
+
       autoUpdater.on('update-downloaded', () => {
         isDownloaded = true;
         if (installNow) {
-          autoUpdater.quitAndInstall();
+          prepareQuit();
+          autoUpdater.quitAndInstall(false, true);
         } else {
           send('update-ready', { version: current && current.version });
           send('update-downloaded', {
@@ -367,7 +388,8 @@ function initUpdater(getWindow) {
     installNow = true;
     if (isDownloaded && autoUpdater && canInstall) {
       try {
-        return autoUpdater.quitAndInstall();
+        prepareQuit();
+        return autoUpdater.quitAndInstall(false, true);
       } catch (_) {}
     }
     if (current && current.assetUrl) {
@@ -376,10 +398,12 @@ function initUpdater(getWindow) {
     }
     if (autoUpdater && canInstall) {
       try {
-        autoUpdater.quitAndInstall();
+        prepareQuit();
+        autoUpdater.quitAndInstall(false, true);
       } catch (_) {
         autoUpdater.downloadUpdate().then(() => {
-          autoUpdater.quitAndInstall();
+          prepareQuit();
+          autoUpdater.quitAndInstall(false, true);
         }).catch(() => {
           if (current && current.assetUrl) {
             downloadAndInstallAsset(current.assetUrl, current.assetName, send);
