@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import io.github.ness.mobile.data.AppUpdateInfo
 import io.github.ness.mobile.data.AudioStudioSettings
 import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.data.EqPreset
@@ -30,6 +31,7 @@ import io.github.ness.mobile.ui.components.LivingAuraBackdrop
 import io.github.ness.mobile.ui.screens.FullPlayerOverlayContent
 import io.github.ness.mobile.ui.screens.LiquidGlassBottomNavBar
 import io.github.ness.mobile.ui.screens.LiquidGlassMiniPlayer
+import io.github.ness.mobile.ui.screens.OriginAppUpdateCard
 import io.github.ness.mobile.ui.screens.OriginAudioStudioSheetContent
 import io.github.ness.mobile.ui.screens.OriginGlassAppearanceCard
 import io.github.ness.mobile.ui.theme.NessColors
@@ -252,6 +254,66 @@ class ComposeVisualAuditTest {
             }
         }
         saveRootScreenshot("v220-dock-and-appearance-390.png")
+    }
+
+    @Test
+    fun captureOriginAppUpdateStates() {
+        val mockUpdate = AppUpdateInfo(
+            latestVersion = "2.4.0",
+            apkDownloadUrl = "https://github.com/mmfaiskhoirudin-blip/ness-music/releases/download/v1.5.0/NESS-Mobile-v2.4.0.apk",
+            releasePageUrl = "https://github.com/mmfaiskhoirudin-blip/ness-music/releases/tag/v1.5.0",
+            sizeBytes = 4_550_000L,
+            sizeMb = 4.34,
+            releaseNotes = "Animasi kaca lebih halus · Auto-update native 1-klik"
+        )
+        composeRule.setContent {
+            NessMobileTheme(glassPreset = OriginGlassPreset.REAL) {
+                Box(modifier = Modifier.fillMaxSize().background(NessColors.Background)) {
+                    LivingAuraBackdrop(aura = sampleAura, intensity = 0.5f, animate = false)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        OriginAppUpdateCard(
+                            currentVersion = "2.3.0",
+                            availableUpdate = null,
+                            checkingUpdate = false,
+                            downloadingUpdate = false,
+                            downloadPct = 0,
+                            downloadedMb = 0.0,
+                            readyApkExists = false,
+                            statusText = "Sudah versi terbaru (v2.3.0)",
+                            accentRim = sampleAura.rimTint
+                        )
+                        OriginAppUpdateCard(
+                            currentVersion = "2.3.0",
+                            availableUpdate = mockUpdate,
+                            checkingUpdate = false,
+                            downloadingUpdate = false,
+                            downloadPct = 0,
+                            downloadedMb = 0.0,
+                            readyApkExists = false,
+                            statusText = "Versi baru v2.4.0 tersedia (4.3 MB)",
+                            accentRim = sampleAura.rimTint
+                        )
+                        OriginAppUpdateCard(
+                            currentVersion = "2.3.0",
+                            availableUpdate = mockUpdate,
+                            checkingUpdate = false,
+                            downloadingUpdate = true,
+                            downloadPct = 68,
+                            downloadedMb = 3.0,
+                            readyApkExists = false,
+                            statusText = "Mengunduh v2.4.0 · 68%",
+                            accentRim = sampleAura.rimTint
+                        )
+                    }
+                }
+            }
+        }
+        saveRootScreenshot("v230-inapp-updater-390.png")
     }
 
     @Test

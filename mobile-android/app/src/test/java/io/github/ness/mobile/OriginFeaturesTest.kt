@@ -4,6 +4,7 @@ import io.github.ness.mobile.data.AppUpdater
 import io.github.ness.mobile.data.AudioStudioSettings
 import io.github.ness.mobile.data.EqPreset
 import io.github.ness.mobile.data.OriginGlassPreset
+import io.github.ness.mobile.data.UpdateCheckOutcome
 import io.github.ness.mobile.ui.components.WaveformGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +66,51 @@ class OriginFeaturesTest {
     @Test
     fun versionUpgradeFrom210To220IsDetected() {
         assertTrue(AppUpdater.isNewerSemver("2.2.0", "2.1.0"))
+        assertTrue(AppUpdater.isNewerSemver("2.3.0", "2.2.0"))
         assertFalse(AppUpdater.isNewerSemver("2.2.0", "2.2.0"))
+    }
+
+    @Test
+    fun parseLatestReleaseSelectsHighestSemverAssetAndExtractsSha256() {
+        val sampleDigest = "516ef9c5ae1c189e134616a00b550d68bba9b76eab7483cfcfc3bedb1e78e6ec"
+        val json = """
+            [
+              {
+                "draft": false,
+                "html_url": "https://github.com/mmfaiskhoirudin-blip/ness-music/releases/tag/v1.5.0",
+                "body": "## Update\n- Tambah auto updater native\n- Fix kaca OriginOS 7",
+                "assets": [
+                  {
+                    "name": "NESS-Mobile-v2.1.0.apk",
+                    "size": 4424964,
+                    "browser_download_url": "https://example.com/2.1.0.apk"
+                  },
+                  {
+                    "name": "NESS-Mobile-v2.3.0.apk",
+                    "size": 4510000,
+                    "digest": "sha256:$sampleDigest",
+                    "browser_download_url": "https://example.com/2.3.0.apk"
+                  },
+                  {
+                    "name": "NESS-Mobile-v2.2.0.apk",
+                    "size": 4482429,
+                    "browser_download_url": "https://example.com/2.2.0.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val found = AppUpdater.parseLatestReleaseFromJson(json, "2.1.0")
+        assertTrue(found is UpdateCheckOutcome.UpdateAvailable)
+        val info = (found as UpdateCheckOutcome.UpdateAvailable).info
+        assertEquals("2.3.0", info.latestVersion)
+        assertEquals("https://example.com/2.3.0.apk", info.apkDownloadUrl)
+        assertEquals(4510000L, info.sizeBytes)
+        assertEquals(sampleDigest, info.sha256Hex)
+        assertTrue(info.releaseNotes.contains("Tambah auto updater native"))
+
+        val same = AppUpdater.parseLatestReleaseFromJson(json, "2.3.0")
+        assertTrue(same is UpdateCheckOutcome.UpToDate)
     }
 }

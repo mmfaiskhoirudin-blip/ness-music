@@ -243,6 +243,7 @@ fun MainShell(
                 LiquidGlassBottomNavBar(
                     activeTab = uiState.activeTab,
                     cloudOnline = uiState.cloudRealtimeConnected,
+                    hasUpdate = uiState.availableUpdate != null,
                     accentRim = aura.rimTint,
                     hazeState = hazeState,
                     onSelect = { vm.selectTab(it) }
@@ -651,7 +652,8 @@ fun LiquidGlassBottomNavBar(
     cloudOnline: Boolean,
     accentRim: Color,
     hazeState: HazeState?,
-    onSelect: (MainTab) -> Unit
+    onSelect: (MainTab) -> Unit,
+    hasUpdate: Boolean = false
 ) {
     val items = listOf(
         Triple(MainTab.HOME, "Beranda", Icons.Rounded.Home),
@@ -730,13 +732,13 @@ fun LiquidGlassBottomNavBar(
                                 tint = if (selected) Color.White else NessColors.TextMuted,
                                 modifier = Modifier.size(21.dp)
                             )
-                            if (tab == MainTab.ACCOUNT && cloudOnline) {
+                            if (tab == MainTab.ACCOUNT && (hasUpdate || cloudOnline)) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(NessColors.Emerald)
+                                        .background(if (hasUpdate) NessColors.Amber else NessColors.Emerald)
                                 )
                             }
                         }

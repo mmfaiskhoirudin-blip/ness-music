@@ -16,6 +16,7 @@ import io.github.ness.mobile.data.ConnectionStatus
 import io.github.ness.mobile.data.DiscoveredDesktop
 import io.github.ness.mobile.data.EqPreset
 import io.github.ness.mobile.data.HomeShelf
+import io.github.ness.mobile.data.InstallTriggerResult
 import io.github.ness.mobile.data.LanDiscoveryManager
 import io.github.ness.mobile.data.LocalLibrarySnapshot
 import io.github.ness.mobile.data.LocalLibraryStore
@@ -30,6 +31,8 @@ import io.github.ness.mobile.data.RemoteLyrics
 import io.github.ness.mobile.data.SessionStore
 import io.github.ness.mobile.data.SupabaseCloudClient
 import io.github.ness.mobile.data.TvDevice
+import io.github.ness.mobile.data.UpdateCheckOutcome
+import io.github.ness.mobile.BuildConfig
 import io.github.ness.mobile.player.NessPlayerEngine
 import io.github.ness.mobile.player.PhoneAudioCoordinator
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +125,12 @@ data class NessUiState(
     val onlineCloudDevices: List<CloudPresenceDevice> = emptyList(),
     val cloudActiveDeviceId: String = "",
     val availableUpdate: AppUpdateInfo? = null,
+    val checkingUpdate: Boolean = false,
+    val updateStatusText: String = "Ketuk Cek Pembaruan untuk memeriksa versi terbaru",
+    val downloadingUpdate: Boolean = false,
+    val updateDownloadPct: Int = 0,
+    val updateDownloadedMb: Double = 0.0,
+    val readyUpdateApkPath: String? = null,
 
     // Hybrid Optional Wi-Fi LAN / Smart TV Bridge
     val lanPaired: Boolean = false,
@@ -188,6 +197,8 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
     private var sleepTimerJob: Job? = null
     private var volumeDebounceJob: Job? = null
     private var cloudPublishJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var waitingInstallPermissionFile: java.io.File? = null
     private var lastCloudRemoteSnapshot: CloudPlaybackState? = null
     private var likedUpdatedAtMs: Long = 0L
 
@@ -239,11 +250,11 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch { syncWithCloud(silent = true) }
         }
 
-        // Check GitHub Releases for newer APK version quietly
-        viewModelScope.launch {
-            val upd = AppUpdater.checkForUpdate()
-            if (upd != null) _uiState.update { it.copy(availableUpdate = upd) }
+        // Clean old cached APKs & check GitHub Releases quietly for newer APK
+        viewModelScope.launch(Dispatchers.IO) {
+            AppUpdater.cleanupOldUpdateApks(getApplication())
         }
+        checkAppUpdate(manual = false)
 
         val savedLan = sessionStore.load()
         if (savedLan != null) {
@@ -551,6 +562,167 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(uiVisible = visible) }
         if (visible && _uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
             engine.syncExoPosition()
+        }
+    }
+
+    fun checkAppUpdate(manual: Boolean = true) {
+        if (_uiState.value.checkingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    checkingUpdate = true,
+                    updateStatusText = "Memeriksa pembaruan di GitHub..."
+                )
+            }
+            when (val outcome = AppUpdater.checkForUpdateOutcome()) {
+                is UpdateCheckOutcome.UpdateAvailable -> {
+                    val info = outcome.info
+                    val cached = AppUpdater.getVerifiedCachedApk(getApplication(), info)
+                    _uiState.update {
+                        it.copy(
+                            checkingUpdate = false,
+                            availableUpdate = info,
+                            readyUpdateApkPath = cached?.absolutePath,
+                            updateStatusText = if (cached != null) {
+                                "Siap dipasang · NESS Mobile v${info.latestVersion}"
+                            } else {
+                                "Versi baru v${info.latestVersion} tersedia (${String.format("%.1f", info.sizeMb)} MB)"
+                            }
+                        )
+                    }
+                    if (manual) showToast("Tersedia pembaruan v${info.latestVersion}")
+                }
+                is UpdateCheckOutcome.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            checkingUpdate = false,
+                            availableUpdate = null,
+                            readyUpdateApkPath = null,
+                            updateStatusText = "Sudah versi terbaru (v${outcome.currentVersion})"
+                        )
+                    }
+                    if (manual) showToast("Aplikasi sudah versi terbaru (v${outcome.currentVersion})")
+                }
+                is UpdateCheckOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            checkingUpdate = false,
+                            updateStatusText = outcome.message
+                        )
+                    }
+                    if (manual) showToast(outcome.message)
+                }
+            }
+        }
+    }
+
+    fun startOrInstallAppUpdate() {
+        val upd = _uiState.value.availableUpdate ?: run {
+            checkAppUpdate(manual = true)
+            return
+        }
+        if (_uiState.value.downloadingUpdate) return
+
+        val readyPath = _uiState.value.readyUpdateApkPath
+        if (!readyPath.isNullOrBlank()) {
+            val f = java.io.File(readyPath)
+            if (f.exists() && AppUpdater.getVerifiedCachedApk(getApplication(), upd) != null) {
+                triggerInstallForFile(f)
+                return
+            }
+        }
+
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    downloadingUpdate = true,
+                    updateDownloadPct = 0,
+                    updateDownloadedMb = 0.0,
+                    updateStatusText = "Menghubungkan unduhan v${upd.latestVersion}..."
+                )
+            }
+            val result = AppUpdater.downloadUpdateApk(getApplication(), upd) { pct, dlBytes, _ ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadPct = pct,
+                        updateDownloadedMb = dlBytes / (1024.0 * 1024.0),
+                        updateStatusText = "Mengunduh v${upd.latestVersion} · $pct%"
+                    )
+                }
+            }
+            result.fold(
+                onSuccess = { file ->
+                    _uiState.update {
+                        it.copy(
+                            downloadingUpdate = false,
+                            updateDownloadPct = 100,
+                            updateDownloadedMb = file.length() / (1024.0 * 1024.0),
+                            readyUpdateApkPath = file.absolutePath,
+                            updateStatusText = "Siap dipasang · NESS Mobile v${upd.latestVersion}"
+                        )
+                    }
+                    triggerInstallForFile(file)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            downloadingUpdate = false,
+                            updateDownloadPct = 0,
+                            updateStatusText = err.message ?: "Gagal mengunduh pembaruan"
+                        )
+                    }
+                    showToast(err.message ?: "Gagal mengunduh pembaruan")
+                }
+            )
+        }
+    }
+
+    fun cancelAppUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        val upd = _uiState.value.availableUpdate
+        _uiState.update {
+            it.copy(
+                downloadingUpdate = false,
+                updateDownloadPct = 0,
+                updateStatusText = if (upd != null) {
+                    "Versi baru v${upd.latestVersion} tersedia (${String.format("%.1f", upd.sizeMb)} MB)"
+                } else {
+                    "Unduhan dibatalkan"
+                }
+            )
+        }
+        showToast("Unduhan pembaruan dibatalkan")
+    }
+
+    private fun triggerInstallForFile(file: java.io.File) {
+        when (AppUpdater.launchApkInstaller(getApplication(), file)) {
+            InstallTriggerResult.LAUNCHED_INSTALLER -> {
+                waitingInstallPermissionFile = null
+                showToast("Ketuk Update pada dialog Android untuk memasang")
+            }
+            InstallTriggerResult.NEEDS_UNKNOWN_SOURCES_PERMISSION -> {
+                waitingInstallPermissionFile = file
+                _uiState.update {
+                    it.copy(updateStatusText = "Izinkan NESS memasang pembaruan, lalu kembali")
+                }
+                showToast("Aktifkan izin instalasi sekali saja, lalu kembali ke NESS")
+            }
+            InstallTriggerResult.FAILED -> {
+                waitingInstallPermissionFile = null
+                showToast("Gagal membuka pemasang APK")
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        val pendingFile = waitingInstallPermissionFile ?: return
+        if (AppUpdater.canInstallPackages(getApplication())) {
+            waitingInstallPermissionFile = null
+            if (pendingFile.exists()) {
+                AppUpdater.launchApkInstaller(getApplication(), pendingFile)
+            }
         }
     }
 

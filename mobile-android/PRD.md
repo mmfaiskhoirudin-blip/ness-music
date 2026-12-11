@@ -55,6 +55,7 @@ NESS Music Mobile v2.2 adalah aplikasi pemutar musik Android native mandiri (*st
 - **F6**: OriginOS 7 Optical Glass (`Haze 1.6.10` + 3-Tier Texture Halus/Natural/Kristal + Color-Tracking Dual Specular Rim + API 33+ AGSL Living Mesh) + Continuous 1:1 Finger-Tracked Player Morph + Sliding Nav Pill + 48-Bar Interactive Waveform Scrubber + 3D Spatial Depth Lyrics + Kartu Lirik Origin Glass.
 - **F7**: NESS Cloud Account (Supabase Auth + Postgres sync for `playlists` & `liked_tracks` + Realtime Presence & Broadcast for Spotify-Connect across 4G/Wi-Fi) mirrored in BOTH Mobile `v2.0` and Desktop `v1.4`.
 - **F8**: Seamless hybrid Smart TV & LAN Wi-Fi Connect inside the same Device Switcher sheet (never blocking app entry).
+- **F9 (`v2.3.0`)**: 1-Click Native In-App Auto-Updater ("Cek Pembaruan" -> streaming APK download dengan verifikasi SHA-256 -> `FileProvider` + `REQUEST_INSTALL_PACKAGES` langsung timpa tanpa uninstall).
 
 ## 8. Design Direction
 - **Recipe**: Apple Clean Dark + Liquid Glass (`#07070A` OLED base, translucent frosted glass surfaces with `Haze 1.6.10` blur & specular hairline borders, `#F5F5F7` primary ink, `#A1A1A6` secondary, dynamic cover aura accents + `#34D399` emerald live indicator).

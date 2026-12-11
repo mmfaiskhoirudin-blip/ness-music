@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_START -> vm.setUiVisible(true)
+                            Lifecycle.Event.ON_RESUME -> vm.onAppResumed()
                             Lifecycle.Event.ON_STOP -> vm.setUiVisible(false)
                             else -> {}
                         }

@@ -1,7 +1,5 @@
 package io.github.ness.mobile.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -59,6 +57,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -643,37 +642,22 @@ fun AccountTabScreen(
             )
         }
 
-        // In-App GitHub Update Banner (P1 #8)
-        uiState.availableUpdate?.let { upd ->
-            item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = NessColors.EmeraldSoft,
-                    border = BorderStroke(1.dp, NessColors.Emerald)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = NessColors.Emerald, modifier = Modifier.size(26.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("NESS Mobile v${upd.latestVersion} Tersedia", color = NessColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text("Ukuran ${String.format("%.1f", upd.sizeMb)} MB · Ketuk Unduh untuk memperbarui", color = NessColors.TextMuted, fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upd.apkDownloadUrl))
-                                context.startActivity(intent)
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = NessColors.Emerald, contentColor = NessColors.AccentInk)
-                        ) {
-                            Text("Unduh", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                        }
-                    }
-                }
-            }
+        // Always-Accessible 1-Click In-App Updater Card (Check + Direct Download + In-Place Install!)
+        item {
+            OriginAppUpdateCard(
+                currentVersion = BuildConfig.VERSION_NAME,
+                availableUpdate = uiState.availableUpdate,
+                checkingUpdate = uiState.checkingUpdate,
+                downloadingUpdate = uiState.downloadingUpdate,
+                downloadPct = uiState.updateDownloadPct,
+                downloadedMb = uiState.updateDownloadedMb,
+                readyApkExists = !uiState.readyUpdateApkPath.isNullOrBlank(),
+                statusText = uiState.updateStatusText,
+                accentRim = aura.rimTint,
+                onCheckUpdate = { vm.checkAppUpdate(manual = true) },
+                onStartOrInstall = { vm.startOrInstallAppUpdate() },
+                onCancelDownload = { vm.cancelAppUpdateDownload() }
+            )
         }
 
         // ==================== 1. 1-ACCOUNT FOR ALL DEVICES (ZERO SERVER SETUP!) ====================
@@ -1179,6 +1163,195 @@ fun OriginGlassAppearanceCard(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+/**
+ * OriginOS 7 1-Click In-App Auto-Updater Card (Stateless & visually audited):
+ * Always displays current version + "Cek Pembaruan", live streaming download progress,
+ * and automatic Android PackageInstaller trigger without browser redirects or uninstalling.
+ */
+@Composable
+fun OriginAppUpdateCard(
+    currentVersion: String,
+    availableUpdate: io.github.ness.mobile.data.AppUpdateInfo?,
+    checkingUpdate: Boolean,
+    downloadingUpdate: Boolean,
+    downloadPct: Int,
+    downloadedMb: Double,
+    readyApkExists: Boolean,
+    statusText: String,
+    accentRim: Color = NessColors.Emerald,
+    onCheckUpdate: () -> Unit = {},
+    onStartOrInstall: () -> Unit = {},
+    onCancelDownload: () -> Unit = {}
+) {
+    val hasUpdate = availableUpdate != null
+    val cardAccent = if (hasUpdate) NessColors.Emerald else accentRim
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .originGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                tintColor = if (hasUpdate) Color(0xFF0A241D) else NessColors.Surface,
+                accentColor = cardAccent
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (hasUpdate) NessColors.Emerald.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (hasUpdate) NessColors.Emerald else NessColors.TextPrimary,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Pembaruan Aplikasi",
+                    color = NessColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = statusText,
+                    color = if (hasUpdate) NessColors.Emerald else NessColors.TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .originGlassSurface(
+                        shape = CircleShape,
+                        tintColor = NessColors.SurfaceRaised,
+                        accentColor = cardAccent
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "v$currentVersion",
+                    color = NessColors.TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (availableUpdate != null && availableUpdate.releaseNotes.isNotBlank() && !downloadingUpdate) {
+            Text(
+                text = availableUpdate.releaseNotes,
+                color = NessColors.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        when {
+            downloadingUpdate && availableUpdate != null -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LinearProgressIndicator(
+                        progress = { (downloadPct / 100f).coerceIn(0.02f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = NessColors.Emerald,
+                        trackColor = Color.White.copy(alpha = 0.14f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${String.format("%.1f", downloadedMb)} / ${String.format("%.1f", availableUpdate.sizeMb)} MB ($downloadPct%)",
+                            color = NessColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        OutlinedButton(
+                            onClick = onCancelDownload,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                            border = BorderStroke(0.8.dp, NessColors.BorderStrong)
+                        ) {
+                            Text("Batal", color = NessColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            availableUpdate != null -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onStartOrInstall,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NessColors.Emerald,
+                            contentColor = NessColors.AccentInk
+                        )
+                    ) {
+                        Text(
+                            text = if (readyApkExists) "Pasang v${availableUpdate.latestVersion} Sekarang" else "Update Otomatis (v${availableUpdate.latestVersion})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        enabled = !checkingUpdate,
+                        modifier = Modifier.height(44.dp),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        border = BorderStroke(0.9.dp, NessColors.BorderStrong)
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = NessColors.TextPrimary)
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Cek Ulang", tint = NessColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+            else -> {
+                OutlinedButton(
+                    onClick = onCheckUpdate,
+                    enabled = !checkingUpdate,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(0.9.dp, NessColors.BorderStrong)
+                ) {
+                    if (checkingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = NessColors.TextPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Memeriksa GitHub...", color = NessColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = NessColors.TextPrimary, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Cek Pembaruan", color = NessColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
-# NESS Mobile v2.1 R8 & ProGuard Rules
+# NESS Mobile R8 & ProGuard Rules
 -keep class io.github.ness.mobile.** { *; }
+-keep class androidx.core.content.FileProvider { *; }
 
 # NewPipeExtractor + Rhino JS Cipher + Protobuf + Jsoup + Nanojson
 -keep class org.schabi.newpipe.** { *; }
