@@ -84,19 +84,26 @@ import androidx.compose.ui.unit.sp
 import io.github.ness.mobile.BuildConfig
 import io.github.ness.mobile.data.AudioFxPreset
 import io.github.ness.mobile.data.CanonicalTrack
+import io.github.ness.mobile.data.OriginGlassPreset
 import io.github.ness.mobile.ui.ActiveOutputMode
 import io.github.ness.mobile.ui.LibraryFilter
 import io.github.ness.mobile.ui.NessUiState
 import io.github.ness.mobile.ui.NessViewModel
+import io.github.ness.mobile.ui.components.AnimatedMiniEqualizerBars
+import io.github.ness.mobile.ui.components.AuraPaletteColors
 import io.github.ness.mobile.ui.components.BouncyIconButton
 import io.github.ness.mobile.ui.components.CrossfadeCoverArt
+import io.github.ness.mobile.ui.components.SlidingGlassSegmentedControl
+import io.github.ness.mobile.ui.components.originGlassSurface
+import io.github.ness.mobile.ui.components.softGelClickable
 import io.github.ness.mobile.ui.theme.NessColors
 
 @Composable
 fun LibraryTabScreen(
     uiState: NessUiState,
     vm: NessViewModel,
-    bottomInsetDp: Int
+    bottomInsetDp: Int,
+    aura: AuraPaletteColors = AuraPaletteColors()
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
@@ -223,13 +230,17 @@ fun LibraryTabScreen(
                     }
 
                     if (uiState.libraryFilter == LibraryFilter.ALL || uiState.libraryFilter == LibraryFilter.OFFLINE) {
-                        // Offline Downloads Pinned Card
+                        // Offline Downloads Pinned Origin Glass Card
                         item {
-                            Surface(
-                                onClick = { vm.openOfflineSongs(true) },
-                                shape = RoundedCornerShape(18.dp),
-                                color = NessColors.Surface,
-                                border = BorderStroke(0.8.dp, NessColors.Border)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .originGlassSurface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        tintColor = NessColors.Surface,
+                                        accentColor = NessColors.Emerald
+                                    )
+                                    .softGelClickable { vm.openOfflineSongs(true) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -255,13 +266,17 @@ fun LibraryTabScreen(
                     }
 
                     if (uiState.libraryFilter == LibraryFilter.ALL || uiState.libraryFilter == LibraryFilter.PLAYLISTS) {
-                        // Liked Songs Pinned Card
+                        // Liked Songs Pinned Origin Glass Card
                         item {
-                            Surface(
-                                onClick = { vm.openLikedSongs(true) },
-                                shape = RoundedCornerShape(18.dp),
-                                color = NessColors.Surface,
-                                border = BorderStroke(0.8.dp, NessColors.Border)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .originGlassSurface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        tintColor = NessColors.Surface,
+                                        accentColor = NessColors.HeartPink
+                                    )
+                                    .softGelClickable { vm.openLikedSongs(true) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -287,11 +302,15 @@ fun LibraryTabScreen(
 
                         items(uiState.playlists, key = { it.id }) { pl ->
                             val downloadedInPl = pl.tracks.count { uiState.isTrackDownloaded(it) }
-                            Surface(
-                                onClick = { vm.openPlaylist(pl.id) },
-                                shape = RoundedCornerShape(16.dp),
-                                color = NessColors.Surface,
-                                border = BorderStroke(0.8.dp, NessColors.Border)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .originGlassSurface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        tintColor = NessColors.Surface,
+                                        accentColor = aura.rimTint
+                                    )
+                                    .softGelClickable { vm.openPlaylist(pl.id) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -320,6 +339,7 @@ fun LibraryTabScreen(
                                 track = tr,
                                 artUrl = vm.resolveArtworkUrl(tr.thumbnail),
                                 isActive = uiState.currentTrack?.stableKey == tr.stableKey,
+                                isPlaying = uiState.isPlaying,
                                 isOffline = uiState.isTrackDownloaded(tr),
                                 downloadProgress = uiState.downloadProgressOf(tr),
                                 horizontalPadding = 0,
@@ -387,6 +407,18 @@ private fun TrackCollectionDetailScreen(
         else tracks.filter { it.title.contains(q, true) || it.artist.contains(q, true) }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle ambient aura header wash behind collection detail
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(170.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF1F2B46).copy(alpha = 0.55f), Color.Transparent)
+                    )
+                )
+        )
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -502,12 +534,23 @@ private fun TrackCollectionDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(filtered, key = { i, t -> "col_${t.stableKey}_$i" }) { idx, tr ->
+                    val isActive = uiState.currentTrack?.stableKey == tr.stableKey
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { vm.playTrackStandalone(tr, filtered, idx) }
+                            .then(
+                                if (isActive) {
+                                    Modifier.originGlassSurface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        tintColor = NessColors.SurfaceRaised,
+                                        accentColor = NessColors.Emerald
+                                    )
+                                } else {
+                                    Modifier.clip(RoundedCornerShape(14.dp))
+                                }
+                            )
+                            .softGelClickable(scaleDown = 0.985f) { vm.playTrackStandalone(tr, filtered, idx) }
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -519,7 +562,6 @@ private fun TrackCollectionDetailScreen(
                             iconSize = 18.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            val isActive = uiState.currentTrack?.stableKey == tr.stableKey
                             Text(
                                 text = tr.title,
                                 color = if (isActive) NessColors.Emerald else NessColors.TextPrimary,
@@ -534,6 +576,9 @@ private fun TrackCollectionDetailScreen(
                                 }
                                 Text(tr.artist, color = NessColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                        }
+                        if (isActive) {
+                            AnimatedMiniEqualizerBars(isPlaying = uiState.isPlaying, color = NessColors.Emerald)
                         }
                         BouncyIconButton(
                             icon = Icons.Rounded.MoreVert,
@@ -556,6 +601,7 @@ private fun TrackCollectionDetailScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -566,7 +612,8 @@ private fun TrackCollectionDetailScreen(
 fun AccountTabScreen(
     uiState: NessUiState,
     vm: NessViewModel,
-    bottomInsetDp: Int
+    bottomInsetDp: Int,
+    aura: AuraPaletteColors = AuraPaletteColors()
 ) {
     val context = LocalContext.current
     var isSignUpMode by remember { mutableStateOf(false) }
@@ -864,6 +911,17 @@ fun AccountTabScreen(
             }
         }
 
+        // ==================== 1.5 GAYA KACA ORIGINOS 7 & STUDIO AUDIO ====================
+        item {
+            OriginGlassAppearanceCard(
+                glassPreset = uiState.glassPreset,
+                accentRim = aura.rimTint,
+                audioStudioActive = uiState.audioStudio.isDspActive || uiState.audioStudio.crossfadeSec > 0,
+                onSelectGlassPreset = { vm.setOriginGlassPreset(it) },
+                onOpenAudioStudio = { vm.openFxSheet(true) }
+            )
+        }
+
         // ==================== 2. AUDIO FX & SLEEP TIMER ====================
         item {
             Surface(
@@ -1061,5 +1119,66 @@ fun AccountTabScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * OriginOS 7 Glass Texture & Audio Studio Shortcut Card (Stateless & visually audited).
+ */
+@Composable
+fun OriginGlassAppearanceCard(
+    glassPreset: OriginGlassPreset,
+    accentRim: Color = NessColors.Emerald,
+    audioStudioActive: Boolean = false,
+    onSelectGlassPreset: (OriginGlassPreset) -> Unit = {},
+    onOpenAudioStudio: () -> Unit = {}
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .originGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                tintColor = NessColors.Surface,
+                accentColor = accentRim
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Gaya Kaca OriginOS 7",
+                color = NessColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${glassPreset.label} · ${glassPreset.subtitle}",
+                color = NessColors.TextMuted,
+                fontSize = 12.5.sp
+            )
+        }
+
+        SlidingGlassSegmentedControl(
+            options = OriginGlassPreset.entries.map { it to it.label },
+            selected = glassPreset,
+            onSelect = onSelectGlassPreset,
+            modifier = Modifier.fillMaxWidth(),
+            height = 38.dp,
+            accentRim = accentRim
+        )
+
+        OutlinedButton(
+            onClick = onOpenAudioStudio,
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            border = BorderStroke(0.9.dp, if (audioStudioActive) NessColors.Emerald else NessColors.BorderStrong)
+        ) {
+            Text(
+                text = if (audioStudioActive) "Studio Audio & Equalizer 5-Band (Aktif)" else "Buka Studio Audio & Equalizer 5-Band",
+                color = if (audioStudioActive) NessColors.Emerald else NessColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }

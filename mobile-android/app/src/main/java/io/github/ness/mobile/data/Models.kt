@@ -87,6 +87,60 @@ data class LocalPlaylist(
     }
 }
 
+enum class OriginGlassPreset(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val blurDp: Float,
+    val tintAlpha: Float,
+    val specularPeak: Float,
+    val bevelAlpha: Float
+) {
+    SOFT("soft", "Halus", "Frosted satin lembut", 32f, 0.68f, 0.34f, 0.10f),
+    NATURAL("natural", "Natural", "Refraksi & kilau seimbang", 24f, 0.54f, 0.52f, 0.16f),
+    REAL("real", "Kristal", "Kaca optik Origin 7 tajam", 16f, 0.38f, 0.70f, 0.23f);
+
+    companion object {
+        fun fromId(raw: String?): OriginGlassPreset =
+            entries.firstOrNull { it.id == raw } ?: NATURAL
+    }
+}
+
+enum class EqPreset(
+    val id: String,
+    val label: String,
+    val bandGainsDb: List<Float>
+) {
+    FLAT("flat", "Natural", listOf(0f, 0f, 0f, 0f, 0f)),
+    BASS_PUNCH("bass", "Bass Dalam", listOf(5.5f, 3.5f, -0.5f, 1.0f, 1.5f)),
+    VOCAL_CLEAR("vocal", "Vokal Jernih", listOf(-1.5f, 0.5f, 3.8f, 4.2f, 2.0f)),
+    WARM_ACOUSTIC("acoustic", "Akustik", listOf(2.5f, 2.0f, 1.0f, 2.5f, 3.0f)),
+    LIVE_STAGE("live", "Panggung", listOf(3.0f, 1.0f, 2.0f, 3.5f, 4.5f)),
+    SOFT_NIGHT("night", "Malam Lembut", listOf(2.0f, 1.5f, -1.0f, -2.0f, -2.5f)),
+    CUSTOM("custom", "Kustom", listOf(0f, 0f, 0f, 0f, 0f));
+
+    companion object {
+        fun fromId(raw: String?): EqPreset =
+            entries.firstOrNull { it.id == raw } ?: FLAT
+    }
+}
+
+data class AudioStudioSettings(
+    val eqPreset: EqPreset = EqPreset.FLAT,
+    val customBandsDb: List<Float> = listOf(0f, 0f, 0f, 0f, 0f),
+    val bassBoostPct: Int = 0,
+    val clarityPct: Int = 0,
+    val crossfadeSec: Int = 0
+) {
+    fun effectiveBandsDb(): List<Float> {
+        val raw = if (eqPreset == EqPreset.CUSTOM) customBandsDb else eqPreset.bandGainsDb
+        return List(5) { idx -> raw.getOrElse(idx) { 0f }.coerceIn(-10f, 10f) }
+    }
+
+    val isDspActive: Boolean
+        get() = bassBoostPct > 0 || clarityPct > 0 || effectiveBandsDb().any { kotlin.math.abs(it) >= 0.25f }
+}
+
 enum class AudioFxPreset(
     val id: String,
     val label: String,

@@ -1,30 +1,38 @@
 package io.github.ness.mobile.ui.theme
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import io.github.ness.mobile.data.OriginGlassPreset
 
 object NessColors {
-    val Background = Color(0xFF07070A)
-    val Surface = Color(0xFF121218)
-    val SurfaceRaised = Color(0xFF1B1B24)
-    val GlassFill = Color(0x9916161F)
+    val Background = Color(0xFF06070B)
+    val Surface = Color(0xFF10121A)
+    val SurfaceRaised = Color(0xFF181B26)
+    val GlassFill = Color(0x99141620)
     val GlassFillLight = Color(0x22FFFFFF)
-    val Border = Color(0x1EFFFFFF)
-    val BorderStrong = Color(0x36FFFFFF)
-    val SpecularTop = Color(0x40FFFFFF)
-    val SpecularBottom = Color(0x0DFFFFFF)
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextMuted = Color(0xFFA1A1AA)
-    val TextDim = Color(0x5CF5F5F7)
+    val Border = Color(0x22FFFFFF)
+    val BorderStrong = Color(0x3DFFFFFF)
+    val SpecularTop = Color(0x52FFFFFF)
+    val SpecularBottom = Color(0x14FFFFFF)
+    val TextPrimary = Color(0xFFF5F6FA)
+    val TextSecondary = Color(0xFFB8BCCB)
+    val TextMuted = Color(0xFF9095A8)
+    val TextDim = Color(0x6AF5F6FA)
     val AccentWhite = Color(0xFFFFFFFF)
-    val AccentInk = Color(0xFF07070A)
+    val AccentInk = Color(0xFF06070B)
     val Emerald = Color(0xFF34D399)
     val EmeraldSoft = Color(0x2634D399)
     val Blue = Color(0xFF60A5FA)
@@ -35,6 +43,30 @@ object NessColors {
     val DefaultAuraA = Color(0xFF2E3A59)
     val DefaultAuraB = Color(0xFF1C2738)
 }
+
+/**
+ * OriginOS 7 "Blue River Smooth Engine" Soft Spring Constants.
+ */
+object NessMotion {
+    val SoftMorphSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.86f,
+        stiffness = 280f
+    )
+    val PillGlideSpring: SpringSpec<Dp> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 380f
+    )
+    val GelPressSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.78f,
+        stiffness = 350f
+    )
+    val CoverSwipeSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.76f,
+        stiffness = 320f
+    )
+}
+
+val LocalOriginGlassPreset = compositionLocalOf { OriginGlassPreset.NATURAL }
 
 private val NessDarkScheme = darkColorScheme(
     primary = NessColors.AccentWhite,
@@ -100,10 +132,15 @@ private val NessTypography = Typography(
 )
 
 @Composable
-fun NessMobileTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = NessDarkScheme,
-        typography = NessTypography,
-        content = content
-    )
+fun NessMobileTheme(
+    glassPreset: OriginGlassPreset = OriginGlassPreset.NATURAL,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalOriginGlassPreset provides glassPreset) {
+        MaterialTheme(
+            colorScheme = NessDarkScheme,
+            typography = NessTypography,
+            content = content
+        )
+    }
 }

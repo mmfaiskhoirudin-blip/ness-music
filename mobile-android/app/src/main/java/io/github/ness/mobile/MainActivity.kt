@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            NessMobileTheme {
+            val uiState by vm.uiState.collectAsStateWithLifecycle()
+            NessMobileTheme(glassPreset = uiState.glassPreset) {
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
@@ -59,8 +60,6 @@ class MainActivity : ComponentActivity() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
-
-                val uiState by vm.uiState.collectAsStateWithLifecycle()
 
                 BackHandler(
                     enabled = uiState.playerExpanded ||

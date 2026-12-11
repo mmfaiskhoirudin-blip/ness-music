@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -16,6 +17,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.ness.mobile.data.AudioFxPreset
+import io.github.ness.mobile.data.AudioStudioSettings
 import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.data.InnerTubeClient
 import io.github.ness.mobile.data.OfflineDownloadManager
@@ -44,7 +46,7 @@ data class EnginePlaybackState(
     val shuffle: Boolean = false,
     val repeatMode: String = "off", // "off" | "all" | "one"
     val audioFx: AudioFxPreset = AudioFxPreset.NORMAL,
-    val activeStreamBadge: String = "", // e.g. "OFFLINE" | "OPUS 160 kbps"
+    val activeStreamBadge: String = "", // e.g. "OFFLINE" | "OPUS · 160 kbps"
     val error: String? = null
 )
 
@@ -54,19 +56,21 @@ private data class CachedResolvedStream(
 )
 
 /**
- * Application-scoped, Service-backed Playback & Queue Engine (Metrolist / SimpMusic architecture).
- * Lives independently of Activity/ViewModel lifecycle so:
- * 1. Auto-next & 50-track Auto-Radio keep running even when app is swiped from Recents or screen is off.
- * 2. Lockscreen, Notification, Bluetooth TWS, and Smartwatch Next/Prev buttons work natively.
- * 3. Next track stream URL is pre-resolved in advance for near-instant gapless transitions (<150ms).
- * 4. Offline-downloaded tracks play instantaneously via local `file://` URI even in Airplane Mode.
+ * Application-scoped, Service-backed Playback, DSP & Queue Engine:
+ * 1. Service-owned queue + 35-track Auto-Radio (keeps running if Activity closes).
+ * 2. Lockscreen / Notification / Bluetooth TWS skip controls via NessQueueForwardingPlayer.
+ * 3. Pre-resolved next-track stream URL for near-instant transitions.
+ * 4. 5-Band Hardware DSP (Equalizer + BassBoost + Clarity) bound to ExoPlayer's audioSessionId.
+ * 5. Silky 180ms Play/Pause micro-fades, smooth Crossfade boundary transitions & Sleep Fade-Out.
  */
+@OptIn(UnstableApi::class)
 class NessPlayerEngine private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val innerTube = InnerTubeClient()
     val offlineManager = OfflineDownloadManager(appContext, innerTube)
+    val dspManager = NessAudioDspManager()
 
     private var exoPlayer: ExoPlayer? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -76,13 +80,23 @@ class NessPlayerEngine private constructor(context: Context) {
     private var resolveJob: Job? = null
     private var preResolveJob: Job? = null
     private var radioFetchJob: Job? = null
+    private var fadeJob: Job? = null
     private val preResolvedCache = ConcurrentHashMap<String, CachedResolvedStream>()
+
+    private var userVolume: Float = 1.0f
+    private var fadeMultiplier: Float = 1.0f
+    private var audioStudio: AudioStudioSettings = AudioStudioSettings()
+    private var crossfadeTriggeredForKey: String? = null
+
+    @Volatile
+    var sleepStopAtEndOfTrack: Boolean = false
 
     private val _state = MutableStateFlow(EnginePlaybackState())
     val state: StateFlow<EnginePlaybackState> = _state.asStateFlow()
 
     var onTrackStartedCallback: ((CanonicalTrack) -> Unit)? = null
     var onStateChangedForCloudCallback: ((Boolean) -> Unit)? = null
+    var onSleepEndedCallback: (() -> Unit)? = null
 
     private val exoListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -97,8 +111,13 @@ class NessPlayerEngine private constructor(context: Context) {
             }
         }
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (audioSessionId > 0 && audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+                dspManager.attachSession(audioSessionId, audioStudio)
+            }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
-            // Invalidate pre-resolved cache for current track and try once fresh, else advance
             val cur = _state.value.currentTrack
             if (cur != null && preResolvedCache.remove(cur.stableKey) != null) {
                 playAtIndex(_state.value.queueIndex, startPositionMs = _state.value.positionMs, fetchRadio = false)
@@ -121,6 +140,10 @@ class NessPlayerEngine private constructor(context: Context) {
         exo.addListener(exoListener)
         val fx = _state.value.audioFx
         exo.playbackParameters = PlaybackParameters(fx.speed, fx.pitch)
+        applyEffectiveVolume()
+        if (exo.audioSessionId > 0 && exo.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            dspManager.attachSession(exo.audioSessionId, audioStudio)
+        }
         val pending = pendingOnPlayerReady
         pendingOnPlayerReady = null
         pending?.invoke()
@@ -128,9 +151,15 @@ class NessPlayerEngine private constructor(context: Context) {
 
     internal fun detachExoPlayer(exo: ExoPlayer) {
         if (exoPlayer === exo) {
+            fadeJob?.cancel()
             exo.removeListener(exoListener)
+            dspManager.release()
             exoPlayer = null
         }
+    }
+
+    private fun applyEffectiveVolume() {
+        exoPlayer?.volume = (userVolume * fadeMultiplier).coerceIn(0f, 1f)
     }
 
     private fun ensureServiceStarted(onReady: () -> Unit) {
@@ -156,6 +185,11 @@ class NessPlayerEngine private constructor(context: Context) {
                 }
             }, ContextCompat.getMainExecutor(appContext))
         }
+    }
+
+    fun applyAudioStudio(settings: AudioStudioSettings) {
+        audioStudio = settings
+        dspManager.applySettings(settings)
     }
 
     fun hasQueue(): Boolean = _state.value.queue.isNotEmpty()
@@ -194,7 +228,6 @@ class NessPlayerEngine private constructor(context: Context) {
         )
     }
 
-    @OptIn(UnstableApi::class)
     private fun playAtIndex(
         index: Int,
         startPositionMs: Long = 0L,
@@ -205,6 +238,7 @@ class NessPlayerEngine private constructor(context: Context) {
         if (index !in q.indices) return
         val track = q[index]
         resolveJob?.cancel()
+        crossfadeTriggeredForKey = null
 
         _state.update {
             it.copy(
@@ -219,7 +253,6 @@ class NessPlayerEngine private constructor(context: Context) {
         onTrackStartedCallback?.invoke(track)
 
         resolveJob = engineScope.launch {
-            // Fast-path 1: Permanent Offline Downloaded File (0ms, works in Airplane Mode!)
             val offlineUri = offlineManager.getOfflineUri(track)
             if (offlineUri != null) {
                 startExoMediaItem(
@@ -234,7 +267,6 @@ class NessPlayerEngine private constructor(context: Context) {
                 return@launch
             }
 
-            // Fast-path 2: Pre-resolved stream cache (<35 min fresh -> 0ms network wait!)
             val now = System.currentTimeMillis()
             val cached = preResolvedCache[track.stableKey]?.takeIf { now - it.cachedAtMs < STREAM_TTL_MS }
             val resolved = cached?.resolved ?: innerTube.resolveAudioStream(track)?.also {
@@ -244,7 +276,6 @@ class NessPlayerEngine private constructor(context: Context) {
 
             if (resolved == null) {
                 _state.update { it.copy(isBuffering = false, isPlaying = false, error = "Stream tidak tersedia") }
-                // Auto-skip dead track if there are more items in queue
                 if (q.size > 1 && index + 1 < q.size) {
                     delay(600L)
                     skipNext()
@@ -296,11 +327,30 @@ class NessPlayerEngine private constructor(context: Context) {
                 .setMediaMetadata(meta)
                 .build()
 
+            fadeJob?.cancel()
+            fadeMultiplier = if (autoPlay) 0.24f else 1f
+            applyEffectiveVolume()
+
             val fx = _state.value.audioFx
             exo.playbackParameters = PlaybackParameters(fx.speed, fx.pitch)
             exo.setMediaItem(item, startPositionMs.coerceAtLeast(0L))
             exo.prepare()
             exo.playWhenReady = autoPlay
+            if (exo.audioSessionId > 0 && exo.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+                dspManager.attachSession(exo.audioSessionId, audioStudio)
+            }
+            if (autoPlay) {
+                fadeJob = engineScope.launch {
+                    val steps = 6
+                    for (step in 1..steps) {
+                        delay(35L)
+                        fadeMultiplier = 0.24f + (0.76f * (step.toFloat() / steps.toFloat()))
+                        applyEffectiveVolume()
+                    }
+                    fadeMultiplier = 1f
+                    applyEffectiveVolume()
+                }
+            }
             _state.update { it.copy(activeStreamBadge = badge, isBuffering = true, error = null) }
             onStateChangedForCloudCallback?.invoke(true)
         }
@@ -321,9 +371,6 @@ class NessPlayerEngine private constructor(context: Context) {
         }
     }
 
-    /**
-     * Pre-resolves the next song's stream URL in the background so track transitions feel instant & gapless!
-     */
     private fun schedulePreResolveNext() {
         preResolveJob?.cancel()
         preResolveJob = engineScope.launch(Dispatchers.IO) {
@@ -349,6 +396,16 @@ class NessPlayerEngine private constructor(context: Context) {
     }
 
     private fun handleTrackEnded() {
+        if (sleepStopAtEndOfTrack) {
+            sleepStopAtEndOfTrack = false
+            exoPlayer?.seekTo(0L)
+            exoPlayer?.pause()
+            fadeMultiplier = 1f
+            applyEffectiveVolume()
+            _state.update { it.copy(isPlaying = false, positionMs = 0L) }
+            onSleepEndedCallback?.invoke()
+            return
+        }
         val s = _state.value
         if (s.repeatMode == "one" && s.currentTrack != null) {
             exoPlayer?.seekTo(0L)
@@ -370,7 +427,6 @@ class NessPlayerEngine private constructor(context: Context) {
                 candidate < q.size -> candidate
                 s.repeatMode == "all" -> 0
                 else -> {
-                    // Auto-extend radio when reaching the end of the queue!
                     s.currentTrack?.let { fetchRadioContinuation(it) }
                     return
                 }
@@ -419,11 +475,26 @@ class NessPlayerEngine private constructor(context: Context) {
         _state.update { it.copy(queue = it.queue + track) }
     }
 
+    fun removeQueueItemAt(index: Int) {
+        val s = _state.value
+        if (index !in s.queue.indices || index == s.queueIndex) return
+        val updated = s.queue.toMutableList().apply { removeAt(index) }
+        val adjustedIdx = if (index < s.queueIndex) (s.queueIndex - 1).coerceAtLeast(0) else s.queueIndex
+        _state.update { it.copy(queue = updated, queueIndex = adjustedIdx) }
+        schedulePreResolveNext()
+    }
+
+    fun clearUpcomingQueue() {
+        val s = _state.value
+        if (s.queue.isEmpty() || s.queueIndex !in s.queue.indices) return
+        val upToCurrent = s.queue.take(s.queueIndex + 1)
+        _state.update { it.copy(queue = upToCurrent) }
+    }
+
     fun togglePlayPause() {
         val exo = exoPlayer
         if (exo != null) {
-            if (exo.isPlaying) exo.pause() else exo.play()
-            syncExoPosition()
+            setPlaying(!exo.isPlaying)
         } else if (_state.value.currentTrack != null) {
             playAtIndex(_state.value.queueIndex, startPositionMs = _state.value.positionMs, autoPlay = true)
         }
@@ -431,8 +502,54 @@ class NessPlayerEngine private constructor(context: Context) {
 
     fun setPlaying(play: Boolean) {
         val exo = exoPlayer ?: return
-        if (play) exo.play() else exo.pause()
-        syncExoPosition()
+        fadeJob?.cancel()
+        if (play) {
+            fadeMultiplier = 0.18f
+            applyEffectiveVolume()
+            exo.play()
+            fadeJob = engineScope.launch {
+                val steps = 6
+                for (i in 1..steps) {
+                    delay(30L)
+                    fadeMultiplier = 0.18f + (0.82f * (i.toFloat() / steps.toFloat()))
+                    applyEffectiveVolume()
+                }
+                fadeMultiplier = 1f
+                applyEffectiveVolume()
+            }
+        } else {
+            fadeJob = engineScope.launch {
+                val steps = 5
+                for (i in (steps - 1) downTo 0) {
+                    fadeMultiplier = i.toFloat() / steps.toFloat()
+                    applyEffectiveVolume()
+                    delay(30L)
+                }
+                exo.pause()
+                fadeMultiplier = 1f
+                applyEffectiveVolume()
+                syncExoPosition()
+            }
+        }
+    }
+
+    fun fadeOutAndPause(durationMs: Long = 2400L) {
+        val exo = exoPlayer ?: return
+        fadeJob?.cancel()
+        fadeJob = engineScope.launch {
+            val steps = 16
+            val stepDelay = (durationMs / steps).coerceAtLeast(30L)
+            for (i in (steps - 1) downTo 0) {
+                if (!exo.isPlaying) break
+                fadeMultiplier = i.toFloat() / steps.toFloat()
+                applyEffectiveVolume()
+                delay(stepDelay)
+            }
+            exo.pause()
+            fadeMultiplier = 1f
+            applyEffectiveVolume()
+            syncExoPosition()
+        }
     }
 
     fun seekToMs(positionMs: Long) {
@@ -443,9 +560,9 @@ class NessPlayerEngine private constructor(context: Context) {
     }
 
     fun setVolume(volume: Float) {
-        val v = volume.coerceIn(0f, 1f)
-        exoPlayer?.volume = v
-        _state.update { it.copy(volume = v) }
+        userVolume = volume.coerceIn(0f, 1f)
+        applyEffectiveVolume()
+        _state.update { it.copy(volume = userVolume) }
     }
 
     fun toggleShuffle() {
@@ -475,15 +592,47 @@ class NessPlayerEngine private constructor(context: Context) {
 
     fun syncExoPosition() {
         val exo = exoPlayer ?: return
+        val pos = exo.currentPosition.coerceAtLeast(0L)
         val dur = exo.duration.takeIf { it > 0L } ?: _state.value.durationMs
         _state.update {
             it.copy(
                 isPlaying = exo.isPlaying,
                 isBuffering = exo.playbackState == Player.STATE_BUFFERING,
-                positionMs = exo.currentPosition.coerceAtLeast(0L),
+                positionMs = pos,
                 durationMs = dur,
-                volume = exo.volume
+                volume = userVolume
             )
+        }
+
+        // Smooth Crossfade / Track Transition before track ends
+        val cfSec = audioStudio.crossfadeSec
+        val cur = _state.value.currentTrack
+        if (cfSec > 0 &&
+            exo.isPlaying &&
+            cur != null &&
+            dur > 15_000L &&
+            _state.value.repeatMode != "one" &&
+            !sleepStopAtEndOfTrack &&
+            hasNextTrack() &&
+            crossfadeTriggeredForKey != cur.stableKey
+        ) {
+            val remaining = dur - pos
+            val cfMs = (cfSec * 1000L).coerceIn(1000L, 6000L)
+            if (remaining in 250L..cfMs) {
+                crossfadeTriggeredForKey = cur.stableKey
+                val rampMs = remaining.coerceIn(350L, 1600L)
+                fadeJob?.cancel()
+                fadeJob = engineScope.launch {
+                    val steps = 8
+                    val stepDelay = (rampMs / steps).coerceAtLeast(30L)
+                    for (i in (steps - 1) downTo 1) {
+                        fadeMultiplier = (i.toFloat() / steps.toFloat()).coerceAtLeast(0.15f)
+                        applyEffectiveVolume()
+                        delay(stepDelay)
+                    }
+                    skipNext()
+                }
+            }
         }
     }
 

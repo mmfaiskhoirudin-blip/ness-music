@@ -63,11 +63,16 @@ import io.github.ness.mobile.ui.ActiveOutputMode
 import io.github.ness.mobile.ui.MainTab
 import io.github.ness.mobile.ui.NessUiState
 import io.github.ness.mobile.ui.NessViewModel
+import io.github.ness.mobile.ui.components.AnimatedMiniEqualizerBars
+import io.github.ness.mobile.ui.components.AuraPaletteColors
 import io.github.ness.mobile.ui.components.BouncyIconButton
 import io.github.ness.mobile.ui.components.CrossfadeCoverArt
 import io.github.ness.mobile.ui.components.DeviceStatusPill
 import io.github.ness.mobile.ui.components.ShimmerBox
+import io.github.ness.mobile.ui.components.SlidingGlassSegmentedControl
 import io.github.ness.mobile.ui.components.formatTimeSec
+import io.github.ness.mobile.ui.components.originGlassSurface
+import io.github.ness.mobile.ui.components.softGelClickable
 import io.github.ness.mobile.ui.theme.NessColors
 import java.util.Calendar
 
@@ -115,7 +120,8 @@ private data class QuickPinItem(
 fun HomeTabScreen(
     uiState: NessUiState,
     vm: NessViewModel,
-    bottomInsetDp: Int
+    bottomInsetDp: Int,
+    aura: AuraPaletteColors = AuraPaletteColors()
 ) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -208,10 +214,27 @@ fun HomeTabScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = bottomInsetDp.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle ambient Origin 7 header aura glow reacting to active song palette
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            aura.primary.copy(alpha = 0.26f),
+                            aura.secondary.copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomInsetDp.dp)
+        ) {
         // Top Header + Connect Pill
         item(key = "home_header") {
             Row(
@@ -277,11 +300,16 @@ fun HomeTabScreen(
             ) {
                 items(MOOD_CHIPS) { (moodQuery, label) ->
                     val selected = uiState.selectedMood == moodQuery
-                    Surface(
-                        onClick = { vm.loadHomeFeed(moodQuery) },
-                        shape = CircleShape,
-                        color = if (selected) NessColors.AccentWhite else NessColors.SurfaceRaised.copy(alpha = 0.76f),
-                        border = BorderStroke(0.8.dp, if (selected) NessColors.AccentWhite else NessColors.Border)
+                    Box(
+                        modifier = Modifier
+                            .originGlassSurface(
+                                shape = CircleShape,
+                                tintColor = if (selected) Color.White else NessColors.SurfaceRaised,
+                                tintAlpha = if (selected) 0.94f else null,
+                                accentColor = aura.rimTint,
+                                pressGlow = if (selected) 0.16f else 0f
+                            )
+                            .softGelClickable(scaleDown = 0.95f) { vm.loadHomeFeed(moodQuery) }
                     ) {
                         Text(
                             text = label,
@@ -309,19 +337,23 @@ fun HomeTabScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowPair.forEach { tile ->
-                                Surface(
-                                    onClick = tile.onClick,
-                                    modifier = Modifier.weight(1f).height(56.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = NessColors.SurfaceRaised.copy(alpha = 0.85f),
-                                    border = BorderStroke(0.6.dp, NessColors.Border)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(56.dp)
+                                        .originGlassSurface(
+                                            shape = RoundedCornerShape(13.dp),
+                                            tintColor = NessColors.SurfaceRaised,
+                                            accentColor = aura.rimTint
+                                        )
+                                        .softGelClickable(scaleDown = 0.96f, onClick = tile.onClick)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (!tile.artUrl.isNullOrBlank()) {
                                             CrossfadeCoverArt(
                                                 url = tile.artUrl,
                                                 modifier = Modifier.size(56.dp),
-                                                shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
+                                                shape = RoundedCornerShape(topStart = 13.dp, bottomStart = 13.dp),
                                                 iconSize = 20.dp
                                             )
                                         } else {
@@ -473,6 +505,7 @@ fun HomeTabScreen(
                             track = tr,
                             artUrl = vm.resolveArtworkUrl(tr.thumbnail),
                             isActive = uiState.currentTrack?.stableKey == tr.stableKey,
+                            isPlaying = uiState.isPlaying,
                             isOffline = uiState.isTrackDownloaded(tr),
                             downloadProgress = uiState.downloadProgressOf(tr),
                             onPlay = { vm.playTrackStandalone(tr, shelf.tracks, idx) },
@@ -484,13 +517,15 @@ fun HomeTabScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 fun SearchTabScreen(
     uiState: NessUiState,
     vm: NessViewModel,
-    bottomInsetDp: Int
+    bottomInsetDp: Int,
+    aura: AuraPaletteColors = AuraPaletteColors()
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -510,57 +545,56 @@ fun SearchTabScreen(
             modifier = Modifier.padding(top = 12.dp)
         )
 
-        OutlinedTextField(
-            value = uiState.searchQuery,
-            onValueChange = { vm.updateSearchQuery(it) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Lagu, artis, atau album...", color = NessColors.TextMuted) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NessColors.TextMuted) },
-            trailingIcon = {
-                if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { vm.updateSearchQuery("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Hapus", tint = NessColors.TextMuted)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .originGlassSurface(
+                    shape = RoundedCornerShape(16.dp),
+                    tintColor = NessColors.SurfaceRaised,
+                    accentColor = aura.rimTint
+                )
+        ) {
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = { vm.updateSearchQuery(it) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Lagu, artis, atau album...", color = NessColors.TextMuted) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NessColors.TextMuted) },
+                trailingIcon = {
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { vm.updateSearchQuery("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Hapus", tint = NessColors.TextMuted)
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = NessColors.SurfaceRaised.copy(alpha = 0.85f),
-                unfocusedContainerColor = NessColors.Surface,
-                focusedBorderColor = NessColors.BorderStrong,
-                unfocusedBorderColor = NessColors.Border,
-                focusedTextColor = NessColors.TextPrimary,
-                unfocusedTextColor = NessColors.TextPrimary
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    keyboard?.hide()
-                    vm.runSearch()
-                }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = NessColors.TextPrimary,
+                    unfocusedTextColor = NessColors.TextPrimary
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        keyboard?.hide()
+                        vm.runSearch()
+                    }
+                )
             )
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(true to "Lagu Resmi", false to "Semua (Remix / Live / MV)").forEach { (songsOnly, label) ->
-                val active = uiState.searchSongsOnly == songsOnly
-                Surface(
-                    onClick = { vm.setSearchSongsOnly(songsOnly) },
-                    shape = CircleShape,
-                    color = if (active) NessColors.AccentWhite else NessColors.SurfaceRaised.copy(alpha = 0.7f),
-                    border = BorderStroke(0.8.dp, if (active) NessColors.AccentWhite else NessColors.Border)
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) NessColors.AccentInk else NessColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                    )
-                }
-            }
         }
+
+        SlidingGlassSegmentedControl(
+            options = listOf(true to "Lagu Resmi", false to "Semua (Remix / MV)"),
+            selected = uiState.searchSongsOnly,
+            onSelect = { vm.setSearchSongsOnly(it) },
+            modifier = Modifier.fillMaxWidth(),
+            height = 38.dp,
+            accentRim = aura.rimTint
+        )
 
         when {
             uiState.searching && uiState.searchResults.isEmpty() -> {
@@ -578,6 +612,7 @@ fun SearchTabScreen(
                             track = tr,
                             artUrl = vm.resolveArtworkUrl(tr.thumbnail),
                             isActive = uiState.currentTrack?.stableKey == tr.stableKey,
+                            isPlaying = uiState.isPlaying,
                             isOffline = uiState.isTrackDownloaded(tr),
                             downloadProgress = uiState.downloadProgressOf(tr),
                             horizontalPadding = 0,
@@ -657,19 +692,25 @@ fun SearchTabScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { tile ->
-                                Surface(
-                                    onClick = {
-                                        keyboard?.hide()
-                                        vm.runSearch(tile.query)
-                                    },
-                                    modifier = Modifier.weight(1f).height(86.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.Transparent
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(86.dp)
+                                        .originGlassSurface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            tintColor = tile.colorB,
+                                            tintAlpha = 0.9f,
+                                            accentColor = Color.White
+                                        )
+                                        .softGelClickable(scaleDown = 0.96f) {
+                                            keyboard?.hide()
+                                            vm.runSearch(tile.query)
+                                        }
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Brush.linearGradient(listOf(tile.colorA, tile.colorB)))
+                                            .background(Brush.linearGradient(listOf(tile.colorA.copy(alpha = 0.92f), tile.colorB.copy(alpha = 0.96f))))
                                             .padding(14.dp)
                                     ) {
                                         Text(
@@ -719,7 +760,7 @@ private fun SquareAlbumCard(
         modifier = Modifier
             .width(sizeDp.dp)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .softGelClickable(scaleDown = 0.96f, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(modifier = Modifier.size(sizeDp.dp)) {
@@ -775,6 +816,7 @@ fun TrackListItemRow(
     track: CanonicalTrack,
     artUrl: String?,
     isActive: Boolean,
+    isPlaying: Boolean = true,
     isOffline: Boolean = false,
     downloadProgress: Int? = null,
     horizontalPadding: Int = 20,
@@ -785,9 +827,18 @@ fun TrackListItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isActive) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-            .clickable(onClick = onPlay)
+            .then(
+                if (isActive) {
+                    Modifier.originGlassSurface(
+                        shape = RoundedCornerShape(14.dp),
+                        tintColor = NessColors.SurfaceRaised,
+                        accentColor = NessColors.Emerald
+                    )
+                } else {
+                    Modifier.clip(RoundedCornerShape(14.dp))
+                }
+            )
+            .softGelClickable(scaleDown = 0.985f, onClick = onPlay)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -837,6 +888,9 @@ fun TrackListItemRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (isActive) {
+            AnimatedMiniEqualizerBars(isPlaying = isPlaying, color = NessColors.Emerald)
         }
         if (onMoreMenu != null) {
             BouncyIconButton(

@@ -1,7 +1,7 @@
-# NESS Music Mobile v2.1: PRD
+# NESS Music Mobile v2.2: PRD
 
 ## 1. Summary
-NESS Music Mobile v2.1 adalah aplikasi pemutar musik Android native mandiri (*standalone*, setara Spotify / Metrolist / SimpMusic) dengan estetika **Apple Liquid Glass + Dynamic Living Aura**, pemutaran audio YouTube Music langsung di HP lewat `NessPlayerEngine` (Media3 Service-owned queue + gapless pre-resolve + unduhan offline permanen), lirik sinkron real-time, efek audio (Slowed/Nightcore & Sleep Timer), serta **Zero-Config Akun NESS Cloud (Singapore)** yang menyinkronkan playlist (`InterMood` 188+ lagu, Lagu Disukai, Lirik DSP) dan menyediakan **1-Account Multi-Device Spotify Connect** (HP 1 ↔ HP 2 ↔ Laptop PC ↔ Smart TV) tanpa input server URL/API key apa pun.
+NESS Music Mobile v2.2 adalah aplikasi pemutar musik Android native mandiri (*standalone*, memadukan **OriginOS 7 Realistic Optical Glass & Soft Spring Physics** dengan fitur viral Spotify / Metrolist / SimpMusic / Namida / Salt Player): pemutaran audio YouTube Music langsung di HP lewat `NessPlayerEngine` (Media3 Service-owned queue + pre-resolve + unduhan offline permanen), **Waveform Seekbar**, **Spatial Depth Karaoke Lyrics + Kartu Lirik**, **5-Band Hardware DSP Studio (`Equalizer`, `BassBoost`, `LoudnessEnhancer`, 180ms Play/Pause Micro-Fade & Crossfade)**, serta **Zero-Config Akun NESS Cloud (Singapore)** untuk sinkronisasi playlist (`InterMood` 188+ lagu) & **1-Account Multi-Device Spotify Connect**.
 
 ## 2. Problem and Users
 - **Primary user**: Pengguna Android (dan pengguna NESS Desktop di Windows) yang mendengarkan musik di HP saat di luar rumah/4G maupun di rumah bersama Laptop & Smart TV.
@@ -51,8 +51,8 @@ NESS Music Mobile v2.1 adalah aplikasi pemutar musik Android native mandiri (*st
 - **F2**: Multi-layer Audio Stream Resolver (`IOS` direct Opus/AAC -> `NewPipeExtractor v0.27.1` cipher fallback -> LAN Desktop fallback if paired) with Media3 `SimpleCache` (256 MB) & `MediaSessionService` lockscreen/background playback.
 - **F3**: Direct LRCLIB Synced Lyrics on phone with title cleanup, instrumental markers, speed scaling, tap-to-seek, and "Kembali ke Live".
 - **F4**: Local Library persistence (Liked Songs, Custom Playlists, Play History, Search History) saved atomically on device.
-- **F5**: Audio Effects (Normal / Slowed 0.85x / Sped-Up 1.18x / Nightcore 1.24x via Media3 `PlaybackParameters`) & Sleep Timer.
-- **F6**: Liquid Glass UI (`Haze 1.6.10` real backdrop blur) on Floating Bottom Bar, Mini-Player, and control pills + Dynamic Cover Mesh Gradient (`Palette`) + 1:1 continuous morphing player gesture.
+- **F5**: Origin Audio Studio DSP: 5-Band Hardware `Equalizer` (6 preset + Kustom), `BassBoost`, Clarity `LoudnessEnhancer`, Tempo FX (Normal / Slowed / Sped-Up / Nightcore), Crossfade Transisi, 180ms Play/Pause Micro-Fade, dan Sleep Timer (Menit / Akhir Lagu dengan 2.4s fade-out).
+- **F6**: OriginOS 7 Optical Glass (`Haze 1.6.10` + 3-Tier Texture Halus/Natural/Kristal + Color-Tracking Dual Specular Rim + API 33+ AGSL Living Mesh) + Continuous 1:1 Finger-Tracked Player Morph + Sliding Nav Pill + 48-Bar Interactive Waveform Scrubber + 3D Spatial Depth Lyrics + Kartu Lirik Origin Glass.
 - **F7**: NESS Cloud Account (Supabase Auth + Postgres sync for `playlists` & `liked_tracks` + Realtime Presence & Broadcast for Spotify-Connect across 4G/Wi-Fi) mirrored in BOTH Mobile `v2.0` and Desktop `v1.4`.
 - **F8**: Seamless hybrid Smart TV & LAN Wi-Fi Connect inside the same Device Switcher sheet (never blocking app entry).
 

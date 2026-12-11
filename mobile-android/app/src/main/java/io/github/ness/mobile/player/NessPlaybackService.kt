@@ -182,6 +182,7 @@ class NessPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         val engine = NessPlayerEngine.getInstance(this)
+        engine.dspManager.release()
         player?.let { engine.detachExoPlayer(it) }
         mediaSession?.run {
             player?.release()

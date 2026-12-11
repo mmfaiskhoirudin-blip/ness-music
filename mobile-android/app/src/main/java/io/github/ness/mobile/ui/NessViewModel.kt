@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.ness.mobile.data.AppUpdateInfo
 import io.github.ness.mobile.data.AppUpdater
 import io.github.ness.mobile.data.AudioFxPreset
+import io.github.ness.mobile.data.AudioStudioSettings
 import io.github.ness.mobile.data.CanonicalTrack
 import io.github.ness.mobile.data.CloudConfig
 import io.github.ness.mobile.data.CloudPlaybackState
@@ -13,6 +14,7 @@ import io.github.ness.mobile.data.CloudPresenceDevice
 import io.github.ness.mobile.data.CloudUserSession
 import io.github.ness.mobile.data.ConnectionStatus
 import io.github.ness.mobile.data.DiscoveredDesktop
+import io.github.ness.mobile.data.EqPreset
 import io.github.ness.mobile.data.HomeShelf
 import io.github.ness.mobile.data.LanDiscoveryManager
 import io.github.ness.mobile.data.LocalLibrarySnapshot
@@ -21,6 +23,7 @@ import io.github.ness.mobile.data.LocalPlaylist
 import io.github.ness.mobile.data.LyricsRepository
 import io.github.ness.mobile.data.NessConnectClient
 import io.github.ness.mobile.data.OfflineTrackEntry
+import io.github.ness.mobile.data.OriginGlassPreset
 import io.github.ness.mobile.data.PlaybackSnapshot
 import io.github.ness.mobile.data.ProtocolParser
 import io.github.ness.mobile.data.RemoteLyrics
@@ -102,7 +105,10 @@ data class NessUiState(
     val lyrics: RemoteLyrics = RemoteLyrics(),
     val loadingLyrics: Boolean = false,
     val audioFx: AudioFxPreset = AudioFxPreset.NORMAL,
+    val audioStudio: AudioStudioSettings = AudioStudioSettings(),
+    val glassPreset: OriginGlassPreset = OriginGlassPreset.NATURAL,
     val sleepTimerRemainingMin: Int? = null,
+    val sleepStopAtEndOfTrack: Boolean = false,
 
     // Official Zero-Config NESS Cloud Account & Multi-Device Spotify Connect
     val thisDeviceName: String = "HP Android",
@@ -190,6 +196,9 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         likedUpdatedAtMs = localLib.likedUpdatedAtMs
         val savedFx = sessionStore.loadAudioFx()
         engine.applyAudioFx(savedFx)
+        val savedStudio = sessionStore.loadAudioStudio()
+        engine.applyAudioStudio(savedStudio)
+        val savedGlass = sessionStore.loadOriginGlassPreset()
         val savedCloudCfg = sessionStore.loadCloudConfig()
         val savedCloudUser = sessionStore.loadCloudUser()
         val devName = sessionStore.getCustomDeviceName()
@@ -202,17 +211,23 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 recentHistory = localLib.recentHistory,
                 searchHistory = localLib.searchHistory,
                 audioFx = savedFx,
+                audioStudio = savedStudio,
+                glassPreset = savedGlass,
                 cloudConfig = savedCloudCfg,
                 cloudUser = savedCloudUser
             )
         }
 
-        // Hook Service Engine callbacks -> Recent History, Lyrics, and Cloud Broadcast!
+        // Hook Service Engine callbacks -> Recent History, Lyrics, Sleep End, and Cloud Broadcast!
         engine.onTrackStartedCallback = { track ->
             onLocalTrackStarted(track)
         }
         engine.onStateChangedForCloudCallback = { immediate ->
             scheduleCloudStatePublish(immediate = immediate)
+        }
+        engine.onSleepEndedCallback = {
+            _uiState.update { it.copy(sleepStopAtEndOfTrack = false, sleepTimerRemainingMin = null) }
+            showToast("Sleep timer akhir lagu selesai — pemutaran dijeda")
         }
 
         loadHomeFeed()
@@ -845,14 +860,100 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
         showToast("Efek audio: ${preset.label}")
     }
 
+    fun setOriginGlassPreset(preset: OriginGlassPreset) {
+        sessionStore.saveOriginGlassPreset(preset)
+        _uiState.update { it.copy(glassPreset = preset) }
+        showToast("Gaya kaca Origin: ${preset.label}")
+    }
+
+    fun setEqPreset(preset: EqPreset) {
+        val next = _uiState.value.audioStudio.copy(eqPreset = preset)
+        updateAudioStudio(next)
+        showToast("Equalizer: ${preset.label}")
+    }
+
+    fun setCustomEqBand(bandIndex: Int, gainDb: Float) {
+        if (bandIndex !in 0..4) return
+        val cur = _uiState.value.audioStudio
+        val base = cur.effectiveBandsDb().toMutableList()
+        base[bandIndex] = gainDb.coerceIn(-10f, 10f)
+        updateAudioStudio(cur.copy(eqPreset = EqPreset.CUSTOM, customBandsDb = base))
+    }
+
+    fun setBassBoost(pct: Int) {
+        val next = _uiState.value.audioStudio.copy(bassBoostPct = pct.coerceIn(0, 100))
+        updateAudioStudio(next)
+    }
+
+    fun setClarityBoost(pct: Int) {
+        val next = _uiState.value.audioStudio.copy(clarityPct = pct.coerceIn(0, 100))
+        updateAudioStudio(next)
+    }
+
+    fun setCrossfadeSec(sec: Int) {
+        val clamped = sec.coerceIn(0, 8)
+        val next = _uiState.value.audioStudio.copy(crossfadeSec = clamped)
+        updateAudioStudio(next)
+        showToast(if (clamped == 0) "Crossfade dimatikan" else "Crossfade aktif: ${clamped}d")
+    }
+
+    private fun updateAudioStudio(settings: AudioStudioSettings) {
+        sessionStore.saveAudioStudio(settings)
+        engine.applyAudioStudio(settings)
+        _uiState.update { it.copy(audioStudio = settings) }
+    }
+
+    fun removeQueueItemAt(index: Int) {
+        if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+            engine.removeQueueItemAt(index)
+        }
+    }
+
+    fun clearUpcomingQueue() {
+        if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) {
+            engine.clearUpcomingQueue()
+            showToast("Antrean berikutnya dibersihkan")
+        }
+    }
+
+    fun saveQueueAsPlaylist(rawName: String = "") {
+        val tracks = _uiState.value.queue
+        if (tracks.isEmpty()) return
+        val currentTitle = _uiState.value.currentTrack?.title?.take(22)?.trim().orEmpty()
+        val finalName = rawName.trim().ifBlank {
+            if (currentTitle.isNotBlank()) "Antrean · $currentTitle" else "Antrean Mix"
+        }
+        val pl = LocalPlaylist(
+            id = "pl_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+            name = finalName,
+            cover = tracks.firstOrNull()?.thumbnail.orEmpty(),
+            tracks = tracks,
+            updatedAtMs = System.currentTimeMillis()
+        )
+        _uiState.update { it.copy(playlists = listOf(pl) + it.playlists) }
+        persistLocalLibrary()
+        if (_uiState.value.cloudUser != null) {
+            viewModelScope.launch { cloudClient.pushPlaylist(pl) }
+        }
+        showToast("Disimpan sebagai playlist \"$finalName\"")
+    }
+
+    fun setSleepStopAtEndOfTrack(enabled: Boolean) {
+        sleepTimerJob?.cancel()
+        engine.sleepStopAtEndOfTrack = enabled
+        _uiState.update { it.copy(sleepStopAtEndOfTrack = enabled, sleepTimerRemainingMin = null) }
+        showToast(if (enabled) "Musik berhenti setelah lagu ini selesai" else "Timer akhir lagu dimatikan")
+    }
+
     fun setSleepTimer(minutes: Int?) {
         sleepTimerJob?.cancel()
+        engine.sleepStopAtEndOfTrack = false
         if (minutes == null || minutes <= 0) {
-            _uiState.update { it.copy(sleepTimerRemainingMin = null) }
+            _uiState.update { it.copy(sleepTimerRemainingMin = null, sleepStopAtEndOfTrack = false) }
             showToast("Sleep timer dimatikan")
             return
         }
-        _uiState.update { it.copy(sleepTimerRemainingMin = minutes) }
+        _uiState.update { it.copy(sleepTimerRemainingMin = minutes, sleepStopAtEndOfTrack = false) }
         showToast("Musik otomatis berhenti dalam $minutes menit")
         sleepTimerJob = viewModelScope.launch {
             var remaining = minutes
@@ -862,7 +963,8 @@ class NessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(sleepTimerRemainingMin = if (remaining > 0) remaining else null) }
             }
             if (isActive) {
-                if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.setPlaying(false) else togglePlay()
+                if (_uiState.value.outputMode == ActiveOutputMode.LOCAL_PHONE) engine.fadeOutAndPause(2400L)
+                else togglePlay()
                 showToast("Sleep timer selesai — pemutaran dijeda")
             }
         }
