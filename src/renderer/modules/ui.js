@@ -2073,7 +2073,7 @@ window.ensureAboutSupportStyles = ensureAboutSupportStyles;
       items.push({
         id: 'remove-local',
         danger: true,
-        label: 'Remove from Riff',
+        label: 'Hapus dari NESS',
         icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
         action: () => {
           removeTracksFromLocalLibrary([track]);
@@ -5185,7 +5185,7 @@ function bindCoverHoldZoom(wrapEl) {
     item.id = 'setting-riff-home-icon';
     item.innerHTML = `
       <div class="setting-item-top" style="align-items: center;">
-        <span class="setting-name" data-i18n>Riff logo on Home button</span>
+        <span class="setting-name" data-i18n>Logo NESS di tombol Beranda</span>
         <button type="button" class="effect-switch-btn ${isRiff ? 'active' : ''}" id="btn-setting-riff-home-icon">
           <span class="thumb"></span>
         </button>
@@ -6822,7 +6822,7 @@ function bindCoverHoldZoom(wrapEl) {
     document.querySelectorAll(`style[data-plugin="${p.file}"]`).forEach((n) => n.remove());
     const hadStop = !!(entry && entry.stop);
     loadedPlugins.delete(p.file);
-    if (!silent && !hadStop) showToast(`Restart Riff to fully unload "${p.name}"`, 'info');
+    if (!silent && !hadStop) showToast(`Mulai ulang NESS untuk menonaktifkan "${p.name}"`, 'info');
   }
   var pluginsCache = [];
   function renderPluginCards() {
@@ -7106,7 +7106,7 @@ function bindCoverHoldZoom(wrapEl) {
       const btnConfirm = document.getElementById('btn-confirm-spotify-import');
       if (btnConfirm) btnConfirm.click();
     }
-    showToast('Welcome to Riff!', 'info');
+    showToast('Selamat datang di NESS!', 'info');
   }
   if (window.electronAPI && window.electronAPI.onWelcomeResult) window.electronAPI.onWelcomeResult((d) => applyWelcomeResult(d));
 
@@ -9070,9 +9070,9 @@ function bindCoverHoldZoom(wrapEl) {
         return;
       }
       const move = window.confirm(
-        'Move your existing music to the new folder?\n\n' +
-        'OK: move all downloaded and imported files, then restart Riff.\n' +
-        'Cancel: switch to the new folder without moving (files stay in the old one).'
+        'Pindahkan musik yang ada ke folder baru?\n\n' +
+        'OK: pindahkan semua file unduhan dan impor, lalu mulai ulang NESS.\n' +
+        'Batal: pindah ke folder baru tanpa memindahkan file lama.'
       );
       btnChangeMusicFolder.disabled = true;
       const originalLabel = btnChangeMusicFolder.textContent;
@@ -9090,8 +9090,8 @@ function bindCoverHoldZoom(wrapEl) {
         btnChangeMusicFolder.textContent = originalLabel;
         return;
       }
-      btnChangeMusicFolder.textContent = 'Restarting...';
-      showToast('Restarting Riff...');
+      btnChangeMusicFolder.textContent = 'Memulai ulang...';
+      showToast('Memulai ulang NESS...');
       setTimeout(() => { if (window.electronAPI.restartApp) window.electronAPI.restartApp(); }, 400);
     });
   }

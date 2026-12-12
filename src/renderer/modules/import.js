@@ -2984,7 +2984,7 @@
     btnImportJsonPlaylists.addEventListener('click', triggerJsonPlaylistImport);
   }
 
-  function confirmChain({ title = 'Import Riff account', message = 'Importing an account will replace your existing playlists, favorites, custom styles, and settings. Riff will restart immediately.', confirmLabel = 'Import & Restart', seconds = 3 } = {}) {
+  function confirmChain({ title = 'Impor akun NESS', message = 'Mengimpor akun akan menggantikan playlist, favorit, tema, dan pengaturan saat ini. NESS akan segera dimulai ulang.', confirmLabel = 'Impor & Mulai Ulang', seconds = 3 } = {}) {
     return new Promise((resolve) => {
       let modal = document.getElementById('confirm-chain-modal');
       if (!modal) {

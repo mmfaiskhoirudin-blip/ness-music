@@ -458,6 +458,9 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
       }
     }
     message = t(message);
+    if (typeof message === 'string' && /\briff\b/i.test(message)) {
+      message = message.replace(/\bRIFF\b/g, 'NESS').replace(/\bRiff\b/g, 'NESS').replace(/\briff\b/g, 'NESS');
+    }
 
     const container = document.getElementById('toast-container');
     if (!container) return;
@@ -1796,7 +1799,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
     }
 
     const btn = $('btn-check-updates');
-    const originalBtnHtml = btn ? btn.innerHTML : 'Check for updates';
+    const originalBtnHtml = btn ? btn.innerHTML : 'Periksa pembaruan';
     let manualUpdateCheck = false;
     let checkTimeoutId = null;
     let fallbackReleaseUrl = 'https://github.com/mmfaiskhoirudin-blip/ness-music/releases/latest';
@@ -1935,7 +1938,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
         if (manualUpdateCheck) return;
         manualUpdateCheck = true;
         btn.disabled = true;
-        btn.innerHTML = `<span class="riff-dots-loader sm" style="margin-right:6px;" aria-hidden="true"><i></i><i></i><i></i></span><span>Checking...</span>`;
+        btn.innerHTML = `<span class="riff-dots-loader sm" style="margin-right:6px;" aria-hidden="true"><i></i><i></i><i></i></span><span>Memeriksa...</span>`;
 
         if (!api || !api.checkForUpdates) {
           checkDirectFromRenderer();
@@ -2004,7 +2007,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
         const wasManual = manualUpdateCheck;
         restoreButton();
         if (wasManual) {
-          showToast('You are using the latest version of Riff!', 'success');
+          showToast(`Anda menggunakan NESS versi terbaru (v${formatDisplayVer(currentAppVersion)})!`, 'success');
         }
       });
     }
@@ -2025,7 +2028,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
             } catch (_) {}
           }
         } else if (wasManual) {
-          showToast('Could not check for updates', 'error');
+          showToast('Gagal memeriksa pembaruan', 'error');
         }
       });
     }
@@ -2228,7 +2231,7 @@ var DYNAMIC_EXCLUDE_SEL = [
 window.DYNAMIC_EXCLUDE_SEL = DYNAMIC_EXCLUDE_SEL;
 
 var PROTECTED_BRAND_TEXTS = new Set([
-  'Riff', 'devsize', 'Spotify', 'YouTube', 'Apple Music', 'Discord', 'Last.fm', 'HQMusic',
+  'NESS', 'Spotify', 'YouTube', 'Apple Music', 'Discord', 'Last.fm', 'HQMusic',
   'Lossless', 'FLAC', 'MP3', 'WAV', 'OPUS', 'AAC', 'WebM', 'GitHub', 'Telegram'
 ]);
 window.PROTECTED_BRAND_TEXTS = PROTECTED_BRAND_TEXTS;

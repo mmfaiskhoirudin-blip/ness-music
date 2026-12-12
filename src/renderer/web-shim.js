@@ -206,7 +206,7 @@
         const r = await origFetch('/web-api/diagnostics');
         return await r.text();
       } catch (_) {
-        return 'Riff Web Mode';
+        return 'NESS Web Mode';
       }
     },
     getAudioOutputInfo: async () => {
