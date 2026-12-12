@@ -1,54 +1,149 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
+}
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    val cleanText = keystorePropertiesFile.readText(Charsets.UTF_8).trimStart('\uFEFF')
+    keystoreProperties.load(cleanText.reader())
+}
+val hasNessReleaseKeystore =
+    keystoreProperties.getProperty("storeFile")?.let { file(it).exists() } == true
+
+val baseApplicationId = "io.github.ness.mobile"
+val applicationIdOverride = System.getenv("METROLIST_APPLICATION_ID")?.takeIf { it.isNotBlank() }
+val appNameOverride = System.getenv("METROLIST_APP_NAME")?.takeIf { it.isNotBlank() }
+val buildCommit =
+    System.getenv("METROLIST_BUILD_COMMIT")
+        ?.trim()
+        ?.takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
+        ?.take(7)
+        ?.lowercase()
+val debugKeystorePathOverride = System.getenv("METROLIST_DEBUG_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val debugKeystorePassword = System.getenv("METROLIST_DEBUG_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
+val debugKeyAlias = System.getenv("METROLIST_DEBUG_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "androiddebugkey"
+val debugKeyPassword = System.getenv("METROLIST_DEBUG_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
+val persistentDebugKeystoreFile = file("persistent-debug.keystore")
+val workflowDebugKeystoreFile = debugKeystorePathOverride?.let(::file)
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.kotlin.ksp)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.protobuf)
 }
-
-val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = Properties().apply {
-    if (keystorePropsFile.exists()) {
-        val cleanText = keystorePropsFile.readText(Charsets.UTF_8).trimStart('\uFEFF')
-        load(cleanText.reader())
-    }
-}
-val hasReleaseKeystore = keystoreProps.getProperty("storeFile")
-    ?.let { file(it).exists() } == true
 
 android {
-    namespace = "io.github.ness.mobile"
-    compileSdk = 35
+    namespace = "com.metrolist.music"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
-        applicationId = "io.github.ness.mobile"
+        applicationId = applicationIdOverride ?: baseApplicationId
         minSdk = 26
-        targetSdk = 35
-        versionCode = 5
-        versionName = "2.3.0"
+        targetSdk = 36
+        versionCode = 160
+        versionName = "3.0.0"
+        val baseVersionName = requireNotNull(versionName)
+        buildConfigField("String", "BASE_VERSION_NAME", "\"$baseVersionName\"")
+        buildCommit?.let { versionName = "$baseVersionName+$it" }
+        resValue("string", "app_name", appNameOverride ?: "NESS")
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // Official Built-In NESS Cloud Backend (Singapore ap-southeast-1) — Zero user setup needed!
+        // Official Built-In NESS Cloud Backend (Singapore ap-southeast-1)
         buildConfigField("String", "DEFAULT_SUPABASE_URL", "\"https://qvicuwfznfakdmbghwoh.supabase.co\"")
         buildConfigField(
             "String",
             "DEFAULT_SUPABASE_ANON_KEY",
-            "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2aWN1d2Z6bmZha2RtYmdod29oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTE1NTEsImV4cCI6MjExMjQ4NzU1MX0.GpWKkEyzuXsEYv_P7UkmzOKPGrxeCpQbfOA9ArmBzIs\""
+            "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2aWN1d2Z6bmZha2RtYmdod29oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTE1NTEsImV4cCI6MjExMjQ4NzU1MX0.GpWKkEyzuXsEYv_P7UkmzOKPGrxeCpQbfOA9ArmBzIs\"",
         )
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables.useSupportLibrary = true
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        }
+
+        // LastFM API keys from GitHub Secrets
+        val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
+        val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
+
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
+        buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
+        buildConfigField("String", "ARCHITECTURE", "\"universal\"")
+        buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
+    }
+
+    flavorDimensions += listOf("variant")
+    productFlavors {
+        // FOSS - Updater, but no gcast
+        create("foss") {
+            dimension = "variant"
+            isDefault = true
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+        }
+
+        // GMS - Updater and gcast
+        create("gms") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+        }
+
+        // IzzyOnDroid - no gcast, no updater - the ONLY F-droid compliant build
+        create("izzy") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
+        }
     }
 
     signingConfigs {
-        if (hasReleaseKeystore) {
-            create("release") {
-                storeFile = file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+        create("persistentDebug") {
+            storeFile = persistentDebugKeystoreFile
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("workflowDebug") {
+            storeFile = workflowDebugKeystoreFile ?: persistentDebugKeystoreFile
+            storePassword = debugKeystorePassword
+            keyAlias = debugKeyAlias
+            keyPassword = debugKeyPassword
+        }
+        create("release") {
+            if (hasNessReleaseKeystore) {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
+            } else {
+                storeFile = file("keystore/release.keystore")
+                storePassword = System.getenv("STORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
             }
+        }
+        getByName("debug") {
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storePassword = "android"
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
         }
     }
 
@@ -56,38 +151,75 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            isCrunchPngs = false
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig =
+                if (hasNessReleaseKeystore) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+        }
+        debug {
+            if (applicationIdOverride == null) {
+                applicationIdSuffix = ".debug"
             }
+            isDebuggable = true
+            if (appNameOverride == null) {
+                resValue("string", "app_name", "NESS Debug")
+            }
+            signingConfig =
+                if (workflowDebugKeystoreFile != null) {
+                    signingConfigs.getByName("workflowDebug")
+                } else if (persistentDebugKeystoreFile.exists()) {
+                    signingConfigs.getByName("persistentDebug")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlin {
+        jvmToolchain(21)
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_21)
+        }
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-            excludes += "/META-INF/INDEX.LIST"
-        }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        lintConfig = file("lint.xml")
+        warningsAsErrors = false
+        abortOnError = false
+        checkDependencies = false
+        // Lint never gated anything here (abortOnError = false), so the
+        // lintVital pass that assembleRelease implicitly triggers was pure
+        // build time. Run lint on demand with ./gradlew :app:lintGmsRelease.
+        checkReleaseBuilds = false
+    }
+
+    androidResources {
+        generateLocaleConfig = true
     }
 
     testOptions {
@@ -99,56 +231,143 @@ android {
             }
         }
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols +=
+                listOf(
+                    "**/libandroidx.graphics.path.so",
+                    "**/libdatastore_shared_counter.so",
+                )
+        }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/NOTICE.md"
+            excludes += "META-INF/CONTRIBUTORS.md"
+            excludes += "META-INF/LICENSE.md"
+            excludes += "META-INF/INDEX.LIST"
+            excludes += "META-INF/io.netty.versions.properties"
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    generateProtoTasks {
+        all().configureEach {
+            builtins {
+                create("java") { option("lite") }
+                create("kotlin") { option("lite") }
+            }
+        }
+    }
+}
+
+val cleanLegacyProtoSources = tasks.register<Delete>("cleanLegacyProtoSources") {
+    delete(layout.projectDirectory.dir("src/main/java/com/metrolist/music/listentogether/proto"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(cleanLegacyProtoSources)
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.RequiresOptIn",
+        )
+        suppressWarnings.set(false)
+    }
+}
+
+// Android provides org.json as a platform API (/apex/com.android.art/javalib/core-libart.jar).
+// The standalone org.json:json artefact bundles an older Apache Harmony copy of JSONArray that
+// contains an internal `myArrayList` field absent from the platform class.  Without obfuscation
+// R8 inlines against this internal field; at runtime the platform class is resolved instead,
+// producing a NoSuchFieldError.  Excluding the artefact globally ensures only the platform
+// class is ever referenced.
+configurations.configureEach {
+    exclude(group = "org.json", module = "json")
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    implementation(libs.guava)
+    implementation(libs.coroutines.guava)
 
-    val composeBom = platform("androidx.compose:compose-bom:2025.05.00")
-    implementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation(libs.activity)
+    implementation(libs.hilt.navigation)
+    implementation(libs.datastore)
 
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.animation:animation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.compose.runtime)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.util)
+    implementation(libs.compose.animation)
+    implementation(libs.compose.reorderable)
+    implementation(libs.haze)
+    implementation(libs.okhttp)
 
-    // Real Backdrop Liquid Glass Blur (Haze 1.6.10)
-    implementation("dev.chrisbanes.haze:haze:1.6.10")
-    implementation("dev.chrisbanes.haze:haze-materials:1.6.10")
+    implementation(libs.viewmodel.compose)
+    implementation(libs.lifecycle.process)
 
-    // Dynamic Cover Artwork Palette for Apple-Music Living Aura Mesh Gradient
-    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation(libs.material3)
+    implementation(libs.palette)
+    implementation(libs.materialKolor)
 
-    // Standalone YouTube Music Direct Stream Extraction Fallback (JS Cipher / n-param solver)
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    implementation(libs.appcompat)
 
-    // Media3 (ExoPlayer + MediaSessionService + Offline SimpleCache + OkHttp DataSource)
-    val media3Version = "1.5.0"
-    implementation("androidx.media3:media3-exoplayer:$media3Version")
-    implementation("androidx.media3:media3-session:$media3Version")
-    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
-    implementation("com.google.guava:guava:33.3.1-android")
+    implementation(libs.coil)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.browser)
 
-    // Networking & Async Images
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(libs.ucrop)
 
-    // Unit & Native Visual Screenshot Testing (Debug/Test only — zero bytes in release APK)
-    testImplementation(composeBom)
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.test:core-ktx:1.6.1")
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation(composeBom)
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    implementation(libs.shimmer)
+
+    implementation(libs.media3)
+    implementation(libs.media3.session)
+    implementation(libs.media3.okhttp)
+
+    // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
+    "gmsImplementation"(libs.media3.cast)
+    "gmsImplementation"(libs.mediarouter)
+    "gmsImplementation"(libs.cast.framework)
+
+    implementation(libs.room.runtime)
+    implementation(libs.kuromoji.ipadic)
+    implementation(libs.tinypinyin)
+    ksp(libs.room.compiler)
+
+    implementation(libs.hilt)
+    ksp(libs.hilt.compiler)
+
+    implementation(project(":innertube"))
+
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.client.encoding)
+    implementation(libs.ktor.serialization.json)
+
+    // Protobuf for message serialization (lite version for Android)
+    implementation(libs.protobuf.javalite)
+    implementation(libs.protobuf.kotlin.lite)
+
+    coreLibraryDesugaring(libs.desugaring)
+
+    implementation(libs.timber)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- NESS Connect runs locally on home Wi-Fi LAN (port 38480) without a public CA cert -->
+    <!-- Allow cleartext traffic for Listen Together local servers -->
+    <!-- We're already using WSS for the prod server -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
